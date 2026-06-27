@@ -1,0 +1,91 @@
+import requests, urllib.parse, os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config
+
+VERSION = "202506"  # LinkedIn-Version header, YYYYMM. Bump if you get a version error.
+
+def _headers(json_body=True):
+    h = {
+        "Authorization": f"Bearer {config.get('LINKEDIN_ACCESS_TOKEN')}",
+        "X-Restli-Protocol-Version": "2.0.0",
+        "LinkedIn-Version": VERSION,
+    }
+    if json_body:
+        h["Content-Type"] = "application/json"
+    return h
+
+def get_person_urn():
+    r = requests.get("https://api.linkedin.com/v2/userinfo", headers=_headers(False))
+    r.raise_for_status()
+    sub = r.json()["sub"]
+    return f"urn:li:person:{sub}"
+
+def post_text(text):
+    urn = config.get("LINKEDIN_PERSON_URN")
+    body = {
+        "author": urn,
+        "commentary": text,
+        "visibility": "PUBLIC",
+        "distribution": {"feedDistribution": "MAIN_FEED",
+                         "targetEntities": [], "thirdPartyDistributionChannels": []},
+        "lifecycleState": "PUBLISHED",
+        "isReshareDisabledByAuthor": False,
+    }
+    r = requests.post("https://api.linkedin.com/rest/posts", headers=_headers(), json=body)
+    r.raise_for_status()
+    return r.headers.get("x-restli-id")  # the post URN
+
+def delete_post(post_urn):
+    enc = urllib.parse.quote(post_urn, safe="")
+    r = requests.delete(f"https://api.linkedin.com/rest/posts/{enc}", headers=_headers(False))
+    return r.status_code  # 204 = deleted
+
+def _register_image():
+    """Step 1: ask LinkedIn for an upload URL + asset URN."""
+    urn = config.get("LINKEDIN_PERSON_URN")
+    body = {"initializeUploadRequest": {"owner": urn}}
+    r = requests.post("https://api.linkedin.com/rest/images?action=initializeUpload",
+                      headers=_headers(), json=body)
+    r.raise_for_status()
+    v = r.json()["value"]
+    return v["uploadUrl"], v["image"]   # (where to PUT bytes, the asset urn)
+
+def _upload_image_bytes(upload_url, path):
+    """Step 2: PUT the raw image bytes to the returned URL."""
+    with open(path, "rb") as f:
+        # Note: image upload requires the raw Bearer token, not the standard headers
+        r = requests.put(upload_url,
+                         headers={"Authorization": f"Bearer {config.get('LINKEDIN_ACCESS_TOKEN')}"},
+                         data=f.read())
+    r.raise_for_status()
+
+def upload_image(path):
+    """Steps 1+2 combined -> returns the asset URN to attach to a post."""
+    upload_url, asset = _register_image()
+    _upload_image_bytes(upload_url, path)
+    return asset
+
+def post_images(text, image_paths):
+    """Post caption + 1..N images. 1 image = single; 2-9 = carousel-style multi-image."""
+    assert 1 <= len(image_paths) <= 9, "LinkedIn allows 1-9 images per post"
+    urn = config.get("LINKEDIN_PERSON_URN")
+    assets = [upload_image(p) for p in image_paths]
+    
+    if len(assets) == 1:
+        content = {"media": {"id": assets[0]}}
+    else:
+        content = {"multiImage": {"images": [{"id": a} for a in assets]}}
+        
+    body = {
+        "author": urn, "commentary": text, "visibility": "PUBLIC",
+        "distribution": {"feedDistribution": "MAIN_FEED",
+                         "targetEntities": [], "thirdPartyDistributionChannels": []},
+        "content": content,
+        "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False,
+    }
+    r = requests.post("https://api.linkedin.com/rest/posts", headers=_headers(), json=body)
+    r.raise_for_status()
+    return r.headers.get("x-restli-id")
+
+if __name__ == "__main__":
+    print("Person URN:", get_person_urn())
