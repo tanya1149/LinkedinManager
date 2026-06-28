@@ -1,0 +1,43 @@
+name: linkedin-jobs
+on:
+  workflow_dispatch:
+    inputs:
+      job: {description: "job1 | job2 | job3", required: true, default: "job1"}
+      item_id: {description: "item id", required: false, default: ""}
+      live: {description: "true to really post", required: false, default: "false"}
+  schedule:
+    - cron: "30 4 * * 1,4"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -r requirements.txt
+      - run: playwright install --with-deps chromium
+      - name: write secrets to .env
+        run: |
+          cat > .env <<'EOF'
+          LINKEDIN_CLIENT_ID=${{ secrets.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_CLIENT_SECRET=${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          LINKEDIN_ACCESS_TOKEN=${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+          LINKEDIN_REFRESH_TOKEN=${{ secrets.LINKEDIN_REFRESH_TOKEN }}
+          LINKEDIN_PERSON_URN=${{ secrets.LINKEDIN_PERSON_URN }}
+          LLM_API_KEY=${{ secrets.LLM_API_KEY }}
+          GOOGLE_SHEETS_ID=${{ secrets.GOOGLE_SHEETS_ID }}
+          TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}
+          EOF
+          echo 'GOOGLE_SA_JSON<<JSONEOF' >> .env
+          echo '${{ secrets.GOOGLE_SA_JSON }}' >> .env
+          echo 'JSONEOF' >> .env
+      - name: run job
+        run: |
+          JOB="${{ inputs.job }}"; JOB="${JOB:-job1}"
+          case "$JOB" in
+            job1) python -m src.jobs.job1_propose ;;
+            job2) python -m src.jobs.job2_draft "${{ inputs.item_id }}" ;;
+            job3) python -m src.jobs.job3_publish "${{ inputs.item_id }}" $([ "${{ inputs.live }}" = "true" ] && echo --live) ;;
+          esac
