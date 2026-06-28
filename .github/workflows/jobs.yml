@@ -29,10 +29,9 @@ jobs:
           GOOGLE_SHEETS_ID=${{ secrets.GOOGLE_SHEETS_ID }}
           TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}
+          GOOGLE_SA_JSON=sa.json
           EOF
-          echo 'GOOGLE_SA_JSON<<JSONEOF' >> .env
           echo '${{ secrets.GOOGLE_SA_JSON }}' >> .env
-          echo 'JSONEOF' >> .env
       - name: run job
         run: |
           JOB="${{ inputs.job }}"; JOB="${JOB:-job1}"
