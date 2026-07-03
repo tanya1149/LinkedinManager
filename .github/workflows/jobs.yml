@@ -34,6 +34,14 @@ jobs:
           echo 'GOOGLE_SA_JSON<<JSONEOF' >> .env
           echo '${{ secrets.GOOGLE_SA_JSON }}' >> .env
           echo 'JSONEOF' >> .env
+      - name: debug env
+        run: |
+          echo "=== .env line count ==="
+          wc -l .env
+          echo "=== .env with values hidden ==="
+          sed 's/=.*/=<hidden>/' .env
+          echo "=== lines 9-13 raw length ==="
+          awk 'NR>=9 && NR<=13 {print NR": "length($0)" chars"}' .env
       - name: run job
         run: |
           JOB="${{ inputs.job }}"; JOB="${JOB:-job1}"
