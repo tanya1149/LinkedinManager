@@ -10,10 +10,15 @@ SCOPES = ["https://www.googleapis.com/auth/spreadsheets",
 
 def _client():
     raw = config.get("GOOGLE_SA_JSON")
-    assert raw, "Set GOOGLE_SA_JSON in .env (path to sa.json, or the raw JSON)"
-    info = json.loads(raw) if raw.strip().startswith("{") else json.load(open(raw))
+    assert raw, "GOOGLE_SA_JSON is empty — secret/env not set"
+    try:
+        info = json.loads(raw) if raw.strip().startswith("{") else json.load(open(raw))
+    except Exception as e:
+        raise RuntimeError(f"GOOGLE_SA_JSON could not be parsed as JSON or file path: {e}")
+    
     creds = Credentials.from_service_account_info(info, scopes=SCOPES)
     return gspread.authorize(creds)
+
 
 def _book():
     sid = config.get("GOOGLE_SHEETS_ID")
