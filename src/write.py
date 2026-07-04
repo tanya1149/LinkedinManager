@@ -1,4 +1,4 @@
-import sys, os, json
+import sys, os, json, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.llm import chat_json
 from src.voice import SYSTEM_WRITE
@@ -62,6 +62,9 @@ Why now (real trend): {angle.get('why_now','?')}
     if angle.get("extra_direction"):
         user += f"\nCRITICAL REVISION INSTRUCTIONS FROM USER: {angle['extra_direction']}\n(You MUST apply this feedback to the draft).\n"
         
+    # CACHE BUSTER: Force Groq to treat this as a brand new request
+    user += f"\n[Request ID: {time.time()}]\n"
+    
     user += f"\n{FORMAT_INSTRUCTIONS[fmt]}"
     
     deck = chat_json(SYSTEM_WRITE, user, temperature=0.8)
