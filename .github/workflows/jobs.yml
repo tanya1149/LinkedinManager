@@ -32,13 +32,7 @@ jobs:
           GH_REPO=${{ secrets.GH_REPO }}
           GOOGLE_SA_JSON=sa.json
           EOF
-
-      - name: write service account file
-        env:
-          SA: ${{ secrets.GOOGLE_SA_JSON }}
-        run: |
-          python -c "import os; open('sa.json','w').write(os.environ['SA'])"
-          python -c "import json; json.load(open('sa.json')); print('sa.json is valid JSON')"
+          echo "$SA_JSON" > sa.json
       - name: run job
         run: |
           JOB="${{ inputs.job }}"; JOB="${JOB:-job1}"
