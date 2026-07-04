@@ -50,12 +50,20 @@ def write_post(angle):
     fmt = angle.get("format", "carousel")
     if fmt not in FORMAT_INSTRUCTIONS:
         fmt = "carousel"
-    user = f"""Angle: {angle['headline']}
-Domain: {angle.get('domain','?')} | Hook: {angle.get('hook_type','?')}
-Data hook: {angle.get('data_hook','?')}
+        
+    # Build the base instructions
+    user = f"""Angle: {angle['headline']} 
+Domain: {angle.get('domain','?')} | Hook: {angle.get('hook_type','?')} 
+Data hook: {angle.get('data_hook','?')} 
 Why now (real trend): {angle.get('why_now','?')}
-
-{FORMAT_INSTRUCTIONS[fmt]}"""
+"""
+    
+    # Inject the feedback loop if it exists
+    if angle.get("extra_direction"):
+        user += f"\nCRITICAL REVISION INSTRUCTIONS FROM USER: {angle['extra_direction']}\n(You MUST apply this feedback to the draft).\n"
+        
+    user += f"\n{FORMAT_INSTRUCTIONS[fmt]}"
+    
     deck = chat_json(SYSTEM_WRITE, user, temperature=0.8)
     deck["format"] = fmt  # enforce, in case the model omits it
     return deck
