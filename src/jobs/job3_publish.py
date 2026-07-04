@@ -2,6 +2,7 @@ import sys, os, time, datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from src import state, sheets
 from src.linkedin_client import post_text
+from src import blobstore 
 
 # NOTE: multi-image / chart upload helpers come with the publish phase; for now
 # text posts publish fully; visual posts publish caption + flag manual-attach.
@@ -14,7 +15,13 @@ def run(item_id, dry_run=True):
     caption, fmt = deck["caption"], deck["format"]
     
     # --- NEW IMAGE PUBLISH LOGIC ---
-    visuals = item.get("visual_paths") or []
+    ids = item.get("visual_ids") or []
+    visuals = []
+    for i, fid in enumerate(ids):
+        dest = f"data/output/_pub_{item_id}_{i}.png"
+        visuals.append(blobstore.blob_download(fid, dest))
+    if not visuals:
+        visuals = item.get("visual_paths") or []
     
     if dry_run:
         print(f"  [DRY] would post format={fmt}, caption {len(caption)}ch, "

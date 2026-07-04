@@ -15,6 +15,9 @@ CONFIG_KEYS = {
     "GOOGLE_SA_JSON":         "phase6",
     "TELEGRAM_BOT_TOKEN":     "phase6",
     "TELEGRAM_CHAT_ID":       "phase6",
+    "GH_PAT":                 "deploy",
+    "GH_REPO":                "deploy",
+    "GDRIVE_FOLDER_ID":       "deploy",
 }
 
 def get(key, default=None):

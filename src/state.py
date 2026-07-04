@@ -1,38 +1,29 @@
-import sys, os, json, uuid, time, tempfile
+import sys, os, time, uuid
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-STATE_DIR = "data/state"
+from src import sheets
+
 VALID = {"proposed", "topic_approved", "revising", "drafted",
          "approved", "published", "rejected"}
-
-def _path(item_id):
-    return os.path.join(STATE_DIR, f"{item_id}.json")
-
-def _atomic_write(path, obj):
-    # write to temp then rename — a crash mid-write can't corrupt the record
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
-    with os.fdopen(fd, "w") as f:
-        json.dump(obj, f, indent=2, ensure_ascii=False)
-    os.replace(tmp, path)
 
 def create(angle):
     item = {"id": uuid.uuid4().hex[:12], "stage": "proposed",
             "angle": angle, "deck": None, "feedback_log": [],
             "post_urn": None, "created": time.time(), "updated": time.time()}
-    _atomic_write(_path(item["id"]), item)
+    sheets.state_put(item)
     return item
 
 def load(item_id):
-    p = _path(item_id)
-    if not os.path.exists(p):
-        return None
-    return json.load(open(p))
+    return sheets.state_get(item_id)
 
 def save(item):
     item["updated"] = time.time()
-    _atomic_write(_path(item["id"]), item)
+    sheets.state_put(item)
     return item
+
+def list_by_stage(stage):
+    assert stage in VALID, f"invalid stage {stage}"
+    return sheets.state_list_by_stage(stage)
 
 def set_stage(item_id, stage, **patch):
     assert stage in VALID, f"invalid stage {stage}"
@@ -47,30 +38,18 @@ def add_feedback(item_id, text):
     item["feedback_log"].append({"t": time.time(), "text": text})
     return save(item)
 
-def list_by_stage(stage):
-    if not os.path.isdir(STATE_DIR):
-        return []
-    out = []
-    for fn in os.listdir(STATE_DIR):
-        if fn.endswith(".json"):
-            it = json.load(open(os.path.join(STATE_DIR, fn)))
-            if it["stage"] == stage:
-                out.append(it)
-    return sorted(out, key=lambda x: x["created"])
-
 if __name__ == "__main__":
-    import shutil
-    shutil.rmtree(STATE_DIR, ignore_errors=True)   # clean slate for the test
-
-    # 1. create + persist
+    print("Testing Sheets State integration...")
+    
+    # 1. create + persist to Sheet
     it = create({"headline": "Test angle", "domain": "macro", "format": "chart"})
     iid = it["id"]
     assert load(iid)["stage"] == "proposed"
 
-    # 2. survives a "process restart" — reload purely from disk
+    # 2. survives a "process restart" — reload purely from Sheet
     del it
     reloaded = load(iid)
-    assert reloaded["angle"]["headline"] == "Test angle", "FAIL: state didn't persist"
+    assert reloaded["angle"]["headline"] == "Test angle", "FAIL: state didn't persist to Sheet"
 
     # 3. move through the lifecycle
     set_stage(iid, "topic_approved")
@@ -91,8 +70,9 @@ if __name__ == "__main__":
 
     # 5. query by stage
     create({"headline": "Another", "domain": "vc", "format": "text"})
-    assert len(list_by_stage("proposed")) == 1
-    assert len(list_by_stage("published")) == 1
+    assert len(list_by_stage("proposed")) >= 1
+    assert len(list_by_stage("published")) >= 1
 
     print("lifecycle:", "proposed -> topic_approved -> drafted -> approved -> published OK")
     print("PHASE (state) PASS")
+    print("NOTE: Check your Google Sheet 'State' tab. You will see two test rows generated. You can delete them manually.")

@@ -74,10 +74,17 @@ def decide(trends=None, recent_themes=None, last_pillar=None, learnings=None, ba
 
 import json as _json
 
-def revise_angle(angle, feedback):
+def revise_angle(angle, feedback_log):
+    """feedback_log: list of all feedback strings so far (compounding)."""
+    history = "\n".join(f"- {f}" for f in feedback_log)
     user = f"""Current angle: {_json.dumps(angle, ensure_ascii=False)}
-User feedback to incorporate: {feedback}
-Return a REVISED single angle, same JSON fields, improved per the feedback, still grounded in the same real trend. Return {{"angle": {{...}}}}."""
+
+The user has given this feedback (apply ALL of it, in order — later notes refine earlier ones):
+{history}
+
+Return a REVISED single angle, same JSON fields, that satisfies every point of feedback.
+Fix overlap between fields (e.g. why_now and data_hook must say DIFFERENT things).
+Return {{"angle": {{...}}}}."""
     out = chat_json(SYSTEM_DECIDE, user)
     return out.get("angle", angle)
 

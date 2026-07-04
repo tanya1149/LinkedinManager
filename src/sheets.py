@@ -53,6 +53,71 @@ def sync_to_ledger():
     ledger.save(entries)
     return len(entries)
 
+import json as _json
+
+def _state_ws():
+    return _book().worksheet("State")
+
+def state_get(item_id):
+    ws = _state_ws()
+    cell = ws.find(item_id, in_column=1)   # search id column
+    if not cell:
+        return None
+    data = ws.cell(cell.row, 4).value
+    return _json.loads(data) if data else None
+
+def state_put(item):
+    """Insert or update a single item row (last-write-wins)."""
+    ws = _state_ws()
+    row = [item["id"], item["stage"], str(item.get("updated", "")),
+           _json.dumps(item, ensure_ascii=False)]
+    cell = ws.find(item["id"], in_column=1)
+    if cell:
+        ws.update(f"A{cell.row}:D{cell.row}", [row], value_input_option="RAW")
+    else:
+        ws.append_row(row, value_input_option="RAW")
+
+def state_list_by_stage(stage):
+    ws = _state_ws()
+    out = []
+    for r in ws.get_all_records():           # skips header
+        if r.get("stage") == stage and r.get("data"):
+            out.append(_json.loads(r["data"]))
+    return sorted(out, key=lambda x: x.get("created", 0))
+
+from googleapiclient.discovery import build as _build
+from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
+import io as _io
+
+def _drive():
+    raw = config.get("GOOGLE_SA_JSON")
+    info = _json.loads(raw) if raw.strip().startswith("{") else _json.load(open(raw))
+    creds = Credentials.from_service_account_info(
+        info, scopes=["https://www.googleapis.com/auth/drive"])
+    return _build("drive", "v3", credentials=creds)
+
+def drive_upload(local_path):
+    """Upload a file, return its Drive file ID."""
+    svc = _drive()
+    meta = {"name": os.path.basename(local_path),
+            "parents": [config.get("GDRIVE_FOLDER_ID")]}
+    media = MediaFileUpload(local_path, resumable=False)
+    f = svc.files().create(body=meta, media_body=media, fields="id").execute()
+    return f["id"]
+
+def drive_download(file_id, dest_path):
+    """Download a Drive file by ID to a local path."""
+    svc = _drive()
+    os.makedirs(os.path.dirname(dest_path) or ".", exist_ok=True)
+    req = svc.files().get_media(fileId=file_id)
+    buf = _io.FileIO(dest_path, "wb")
+    dl = MediaIoBaseDownload(buf, req)
+    done = False
+    while not done:
+        _, done = dl.next_chunk()
+    buf.close()
+    return dest_path
+
 if __name__ == "__main__":
     pub, back = get_published(), get_backlog()
     print(f"Published rows: {len(pub)} | Open backlog ideas: {len(back)}")

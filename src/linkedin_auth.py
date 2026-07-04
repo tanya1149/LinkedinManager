@@ -54,12 +54,19 @@ def main():
     r.raise_for_status()
     tok = r.json()
     set_env("LINKEDIN_ACCESS_TOKEN", tok["access_token"])
+    print("\n--- TOKEN REPORT ---")
+    print("access_token: saved")
+    print("expires_in (sec):", tok.get("expires_in"),
+          f"(~{tok.get('expires_in',0)//86400} days)")
     if tok.get("refresh_token"):
         set_env("LINKEDIN_REFRESH_TOKEN", tok["refresh_token"])
-        print("Saved access + refresh token.")
+        print("refresh_token: SAVED ✅  (system can self-renew)")
+        print("refresh_token_expires_in (sec):", tok.get("refresh_token_expires_in"),
+              f"(~{tok.get('refresh_token_expires_in',0)//86400} days)")
     else:
-        print("Saved access token. (No refresh token issued — you'll re-auth in ~60 days.)")
-    print("Expires in (sec):", tok.get("expires_in"))
+        print("refresh_token: NOT ISSUED ❌")
+        print("  -> Your app isn't approved for refresh tokens. See note below.")
+    print("--------------------")
 
 if __name__ == "__main__":
     main()

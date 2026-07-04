@@ -3,6 +3,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from src.write import write_post, validate
 from src.charts import render_visual
 from src import state
+from src import sheets
+from src import blobstore 
 
 def run(item_id):
     """Build full draft + visual for a topic-approved item -> 'drafted' (awaiting Gate 2)."""
@@ -20,7 +22,10 @@ def run(item_id):
     deck = write_post(angle)
     validate(deck)
     paths = render_visual(deck)                    # [] for text, image path(s) otherwise
-    state.set_stage(item_id, "drafted", deck=deck, visual_paths=paths)
+    # visual_ids = [sheets.drive_upload(p) for p in paths]   # upload to Drive
+    visual_ids = [blobstore.blob_upload(p, f"{item_id}_{i}.png") for i,p in enumerate(paths)]
+    state.set_stage(item_id, "drafted", deck=deck,
+                    visual_ids=visual_ids, visual_paths=paths) 
     
     print(f"  drafted {item_id}: format={deck['format']}  caption={len(deck['caption'])}ch  "
           f"visuals={len(paths)}")

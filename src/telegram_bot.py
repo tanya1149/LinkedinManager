@@ -1,15 +1,16 @@
-import sys, os, time, json, requests
+import sys, os, time, requests
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
 import config
 from src import state
 from src.decide import revise_angle
-from src.jobs import job2_draft, job3_publish
+from src.gh_trigger import trigger
+from src import blobstore
 
 API = lambda m: f"https://api.telegram.org/bot{config.get('TELEGRAM_BOT_TOKEN')}/{m}"
 CHAT = lambda: config.get("TELEGRAM_CHAT_ID")
 CURRENT_FILE = "data/state/bot_current.txt"
 OFFSET_FILE = "data/state/tg_offset.txt"
+STUCK_SECONDS = 900  # 15 min without advancing => warn (cloud job likely failed)
 
 APPROVE = {"ok", "okay", "approve", "approved", "yes", "y", "go", "publish", "post", "👍", "✅"}
 REJECT  = {"no", "n", "reject", "skip", "kill", "drop", "❌"}
@@ -19,7 +20,8 @@ def tg_send(text):
     requests.post(API("sendMessage"), json={"chat_id": CHAT(), "text": text}, timeout=30)
 
 def tg_photo(path):
-    if not path or not os.path.exists(path): return
+    if not path or not os.path.exists(path):
+        return
     with open(path, "rb") as f:
         requests.post(API("sendPhoto"), data={"chat_id": CHAT()},
                       files={"photo": f}, timeout=60)
@@ -29,22 +31,30 @@ def tg_updates(offset):
                      params={"offset": offset, "timeout": 30}, timeout=40)
     return r.json().get("result", [])
 
-# ---- small persistence helpers (crash-safe pointers) ----
+# ---- small persistence helpers (bot-runtime pointers, local to the VM) ----
 def _read(p, default=""):
     return open(p).read().strip() if os.path.exists(p) else default
 
 def _write(p, v):
-    os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(str(v))
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "w").write(str(v))
 
-def load_current(): return _read(CURRENT_FILE) or None
-def save_current(iid): _write(CURRENT_FILE, iid or "")
-def clear_current(): save_current("")
+def load_current():
+    return _read(CURRENT_FILE) or None
+
+def save_current(iid):
+    _write(CURRENT_FILE, iid or "")
+
+def clear_current():
+    save_current("")
 
 # ---- pure reply classifier (unit-tested offline) ----
 def interpret_reply(text):
     t = text.strip().lower()
-    if t in APPROVE: return "approve"
-    if t in REJECT:  return "reject"
+    if t in APPROVE:
+        return "approve"
+    if t in REJECT:
+        return "reject"
     return "revise"          # anything else = subjective feedback
 
 # ---- gate messages ----
@@ -52,7 +62,7 @@ def send_gate1(item):
     a = item["angle"]
     tg_send(
         f"📋 GATE 1 — Topic & Angle  (#{item['id']})\n\n"
-        f"Headline: {a['headline']}\n"
+        f"Headline: {a.get('headline')}\n"
         f"Domain: {a.get('domain')}  |  Format: {a.get('format')}\n"
         f"Hook: {a.get('hook_type')}\n"
         f"Why now: {a.get('why_now')}\n"
@@ -60,42 +70,66 @@ def send_gate1(item):
         f"Reply: 'ok' to build it, 'no' to skip, or type changes to revise.")
 
 def send_gate2(item):
-    deck = item["deck"]
-    if item.get("visual_paths"):
-        tg_send(f"📝 GATE 2 — Final Post  (#{item['id']})  [{deck['format']}]\n\n"
-                f"CAPTION:\n{deck['caption']}")
-        for p in item.get("visual_paths") or []:
+    from src import sheets
+    deck = item["deck"] or {}
+    ids = item.get("visual_ids") or []
+    local = item.get("visual_paths") or []
+    has_visual = bool(ids or local)
+    header = f"📝 GATE 2 — Final Post  (#{item['id']})  [{deck.get('format')}]"
+    tg_send(f"{header}\n\nCAPTION:\n{deck.get('caption','')}"
+            + ("\n\n(visual below)" if has_visual else ""))
+    if ids:                                   # portable path: fetch from Drive
+        for i, fid in enumerate(ids):
+            tmp = f"data/output/_gate2_{item['id']}_{i}.png"
+            try:
+                blobstore.blob_download(fid, tmp)
+                tg_photo(tmp)
+            except Exception as ex:
+                tg_send(f"(couldn't fetch visual {i}: {ex})")
+    else:                                     # local fallback (dev on your Mac)
+        for p in local:
             tg_photo(p)
-    else:
-        tg_send(f"📝 GATE 2 — Final Post  (#{item['id']})  [text]\n\n{deck['caption']}")
     tg_send("Reply: 'ok' to publish, 'no' to discard, or type changes to revise.")
 
 # ---- apply a classified reply; returns 'advance' | 'resend' ----
+# trigger_fn / reviser injectable so the offline logic test can pass fakes.
 def handle_reply(item, action, text, live=False,
-                 reviser=revise_angle, drafter=job2_draft.run, publisher=job3_publish.run):
+                 reviser=revise_angle, trigger_fn=trigger):
     iid, stage = item["id"], item["stage"]
-    if stage == "proposed":                                  # GATE 1
+
+    if stage == "proposed":                                   # GATE 1
         if action == "approve":
             state.set_stage(iid, "topic_approved")
-            drafter(iid)                                     # build draft -> 'drafted'
+            trigger_fn("job2", item_id=iid)                   # cloud builds the draft
+            tg_send("✅ Approved — building the draft in the cloud, back in ~2 min.")
             return "advance"
         if action == "reject":
-            state.set_stage(iid, "rejected"); tg_send("Skipped. 👍"); return "advance"
-        state.add_feedback(iid, text)                        # revise
-        new_angle = reviser(item["angle"], text)
-        state.save({**state.load(iid), "angle": new_angle})
+            state.set_stage(iid, "rejected")
+            tg_send("Skipped. 👍")
+            return "advance"
+        state.add_feedback(iid, text)
+        fresh = state.load(iid)                              # reload AFTER adding feedback
+        log = [f["text"] for f in fresh["feedback_log"]]     # full compounding history
+        new_angle = reviser(fresh["angle"], log)             # pass current angle + all feedback
+        state.save({**fresh, "angle": new_angle})
         return "resend"
-    if stage == "drafted":                                   # GATE 2
+
+    if stage == "drafted":                                    # GATE 2
         if action == "approve":
             state.set_stage(iid, "approved")
-            publisher(iid, dry_run=not live)
+            trigger_fn("job3", item_id=iid, live=live)        # cloud publishes
+            tg_send("✅ Approved — publishing now.")
             return "advance"
         if action == "reject":
-            state.set_stage(iid, "rejected"); tg_send("Discarded. 👍"); return "advance"
-        state.add_feedback(iid, text)                        # revise -> re-draft
+            state.set_stage(iid, "rejected")
+            tg_send("Discarded. 👍")
+            return "advance"
+        state.add_feedback(iid, text)                         # revise -> re-draft in cloud
         state.set_stage(iid, "topic_approved")
-        drafter(iid)
-        return "resend"
+        trigger_fn("job2", item_id=iid)
+        tg_send("🔄 Revising the draft in the cloud, back shortly.")
+        return "advance"                                      # wait for new 'drafted'
+
     return "advance"
 
 def pending_item():
@@ -103,11 +137,25 @@ def pending_item():
         return it
     return None
 
+def check_stuck(warned):
+    """Warn ONCE per item if it sits too long after a trigger. `warned` is a set."""
+    for st in ("topic_approved", "approved"):
+        for it in state.list_by_stage(st):
+            if it["id"] in warned:
+                continue
+            if time.time() - it.get("updated", 0) > STUCK_SECONDS:
+                tg_send(f"⚠️ Item #{it['id']} stuck in {st} for "
+                        f"{STUCK_SECONDS//60} min — check GitHub Actions.")
+                warned.add(it["id"])
+
 # ---- main loop ----
 def main(live=False):
     offset = int(_read(OFFSET_FILE, "0") or 0)
     tg_send("🟢 Conductor online." + ("  (LIVE posting)" if live else "  (dry-run)"))
+    warned = set()          # near the top, before the while
+        
     while True:
+        # surface an item waiting at a gate
         iid = load_current()
         item = state.load(iid) if iid else None
         if not item or item["stage"] not in ("proposed", "drafted"):
@@ -117,15 +165,9 @@ def main(live=False):
                 (send_gate1 if item["stage"] == "proposed" else send_gate2)(item)
             else:
                 clear_current()
-        
-        try:
-            updates = tg_updates(offset)
-        except Exception as e:
-            print(f"Telegram connection error: {e}")
-            time.sleep(5)
-            continue
 
-        for u in updates:
+        # process your replies
+        for u in tg_updates(offset):
             offset = u["update_id"] + 1
             _write(OFFSET_FILE, offset)
             msg = u.get("message") or {}
@@ -138,18 +180,18 @@ def main(live=False):
             result = handle_reply(cur, interpret_reply(text), text, live=live)
             if result == "advance":
                 clear_current()
-            else:  # resend revised version
+            else:  # resend revised version at the same gate
                 cur = state.load(cur["id"])
                 (send_gate1 if cur["stage"] == "proposed" else send_gate2)(cur)
-        time.sleep(1)
+
+        check_stuck(warned)
+        time.sleep(2)
 
 if __name__ == "__main__":
     if "--whoami" in sys.argv:
-        try:
-            for u in tg_updates(0):
-                c = (u.get("message") or {}).get("chat", {})
-                if c: print("chat_id:", c.get("id"), "| name:", c.get("first_name"))
-        except Exception as e:
-            print(f"Error fetching updates: {e}")
+        for u in tg_updates(0):
+            c = (u.get("message") or {}).get("chat", {})
+            if c:
+                print("chat_id:", c.get("id"), "| name:", c.get("first_name"))
         sys.exit()
     main(live="--live" in sys.argv)
