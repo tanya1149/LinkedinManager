@@ -18,30 +18,28 @@ jobs:
       - run: pip install -r requirements.txt
       - run: playwright install --with-deps chromium
       - name: write secrets to .env
-        env:
-          SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
         run: |
-          cat > .env <<EOF
+          cat > .env <<'EOF'
           LINKEDIN_CLIENT_ID=${{ secrets.LINKEDIN_CLIENT_ID }}
           LINKEDIN_CLIENT_SECRET=${{ secrets.LINKEDIN_CLIENT_SECRET }}
           LINKEDIN_ACCESS_TOKEN=${{ secrets.LINKEDIN_ACCESS_TOKEN }}
-          LINKEDIN_REFRESH_TOKEN=${{ secrets.LINKEDIN_REFRESH_TOKEN }}
           LINKEDIN_PERSON_URN=${{ secrets.LINKEDIN_PERSON_URN }}
           LLM_API_KEY=${{ secrets.LLM_API_KEY }}
           GOOGLE_SHEETS_ID=${{ secrets.GOOGLE_SHEETS_ID }}
           TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}
-          echo 'GOOGLE_SA_JSON<<JSONEOF' >> .env
-          echo '${{ secrets.GOOGLE_SA_JSON }}' >> .env
-          echo 'JSONEOF' >> .env
-      - name: debug env
+          GH_PAT=${{ secrets.GH_PAT }}
+          GH_REPO=${{ secrets.GH_REPO }}
+          GOOGLE_SA_JSON=sa.json
+          EOF
+
+      - name: write service account file
+        env:
+          SA: ${{ secrets.GOOGLE_SA_JSON }}
         run: |
-          echo "=== .env line count ==="
-          wc -l .env
-          echo "=== .env with values hidden ==="
-          sed 's/=.*/=<hidden>/' .env
-          echo "=== lines 9-13 raw length ==="
-          awk 'NR>=9 && NR<=13 {print NR": "length($0)" chars"}' .env
+          python -c "import os; open('sa.json','w').write(os.environ['SA'])"
+          python -c "import json; json.load(open('sa.json')); print('sa.json is valid JSON')"
+          
       - name: run job
         run: |
           JOB="${{ inputs.job }}"; JOB="${JOB:-job1}"
