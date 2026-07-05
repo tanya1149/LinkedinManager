@@ -105,11 +105,16 @@ def handle_reply(item, action, text, live=False,
             return "advance"
         if action == "reject":
             state.set_stage(iid, "rejected")
+            
             # If it was a backlog item, release it back to 'open'
             if item["angle"].get("source_type") == "backlog":
                 from src import sheets
                 sheets.update_backlog_status(item["angle"]["why_now"], new_status="open")
-            tg_send("Skipped.")
+            
+            # Automatically fire Job 1 to get a replacement idea
+            trigger_fn("job1")
+            
+            tg_send("Skipped. 🔄 Triggering the cloud to fetch a new proposal...")
             return "advance"
             
         item["feedback_log"].append({"t": time.time(), "text": text})
