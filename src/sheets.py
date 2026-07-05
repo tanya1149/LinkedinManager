@@ -35,6 +35,22 @@ def get_backlog(open_only=True):
         rows = [r for r in rows if str(r.get("status", "")).strip().lower() != "done"]
     return rows
 
+def update_backlog_status(idea_text, new_status="done"):
+    """Finds a backlog idea by matching its text and updates its status column."""
+    ws = _book().worksheet("Backlog")
+    records = ws.get_all_records()
+    
+    # gspread rows are 1-indexed, and header is row 1, so data starts at row 2
+    for i, row in enumerate(records, start=2):
+        if row.get("idea", "").strip().lower() == idea_text.strip().lower():
+            # Find the 'status' column index
+            headers = ws.row_values(1)
+            if "status" in headers:
+                col_idx = headers.index("status") + 1
+                ws.update_cell(i, col_idx, new_status)
+                return True
+    return False
+
 def get_learnings():
     return _book().worksheet("Learnings").acell("A1").value or ""
 

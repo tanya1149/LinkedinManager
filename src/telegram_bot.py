@@ -105,6 +105,10 @@ def handle_reply(item, action, text, live=False,
             return "advance"
         if action == "reject":
             state.set_stage(iid, "rejected")
+            # If it was a backlog item, release it back to 'open'
+            if item["angle"].get("source_type") == "backlog":
+                from src import sheets
+                sheets.update_backlog_status(item["angle"]["why_now"], new_status="open")
             tg_send("Skipped.")
             return "advance"
             
