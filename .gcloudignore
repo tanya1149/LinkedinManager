@@ -1,0 +1,9 @@
+# keep secrets and local state OUT of the deployed source bundle
+.env
+.git/
+venv/
+data/
+visuals/
+__pycache__/
+*.pyc
+*.log
