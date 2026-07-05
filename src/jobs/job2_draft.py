@@ -11,8 +11,10 @@ def run(item_id):
     try:
         item = state.load(item_id)
         assert item, f"no item {item_id}"
-        assert item["stage"] in ("topic_approved", "proposed", "proposed_notified"), \
-            f"item {item_id} is '{item['stage']}', expected approval state"
+        
+        # FIX 1: Tighten the allowed stage so it ONLY drafts approved topics
+        assert item["stage"] == "topic_approved", \
+            f"item {item_id} is '{item['stage']}', expected 'topic_approved'"
             
         fb = " ".join(f["text"] for f in item["feedback_log"])
         angle = dict(item["angle"])
@@ -25,13 +27,16 @@ def run(item_id):
         
         visual_ids = [blobstore.blob_upload(p, f"{item_id}_{i}.png") for i, p in enumerate(paths)]
         
-        # Save updated drafted status
-        updated_item = state.set_stage(item_id, "drafted", deck=deck,
-                                       visual_ids=visual_ids, visual_paths=paths)
+        # FIX 2: Do not trust the return value of set_stage. Rebuild it in memory.
+        state.set_stage(item_id, "drafted", deck=deck,
+                        visual_ids=visual_ids, visual_paths=paths)
+        
+        updated_item = dict(item, stage="drafted", deck=deck,
+                            visual_ids=visual_ids, visual_paths=paths)
         
         print(f"  drafted {item_id}: format={deck['format']} visual_ids={len(visual_ids)}")
         
-        # PUSH: Instantly push the completed assets notification to Telegram
+        # PUSH: Send the in-memory rebuilt item to avoid crash
         send_gate2(updated_item)
         return updated_item
 

@@ -36,8 +36,9 @@ def run(top_n=1, force_backlog_contains=None):
             it = state.create(a)
             items.append(it)
             
-            if a.get("source_type") == "backlog" and a.get("why_now"):
-                sheets.update_backlog_status(a["why_now"], new_status="Proposed")
+            # FOR BACKLOG only idea needed.
+        if a.get("source_type") == "backlog" and a.get("idea"):
+            sheets.update_backlog_status(a["idea"], new_status="Proposed")
                 
             print(f"  proposed {it['id']} [{a.get('source_type','?')}|{a['domain']}] {a['headline'][:60]}")
             
