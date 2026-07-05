@@ -96,40 +96,44 @@ def send_gate2(item):
 def handle_reply(item, action, text, live=False,
                  reviser=revise_angle, trigger_fn=trigger):
     iid, stage = item["id"], item["stage"]
-
+    
     if stage == "proposed":                                   # GATE 1
         if action == "approve":
             state.set_stage(iid, "topic_approved")
-            trigger_fn("job2", item_id=iid)                   # cloud builds the draft
-            tg_send("✅ Approved — building the draft in the cloud, back in ~2 min.")
+            trigger_fn("job2", item_id=iid)                   
+            tg_send("  Approved — building the draft in the cloud, back in ~2 min.")
             return "advance"
         if action == "reject":
             state.set_stage(iid, "rejected")
-            tg_send("Skipped. 👍")
+            tg_send("Skipped.")
             return "advance"
-        state.add_feedback(iid, text)
-        fresh = state.load(iid)                              # reload AFTER adding feedback
-        log = [f["text"] for f in fresh["feedback_log"]]     # full compounding history
-        new_angle = reviser(fresh["angle"], log)             # pass current angle + all feedback
-        state.save({**fresh, "angle": new_angle})
+            
+        # FIX: Avoid Sheets API read-after-write hazard
+        item["feedback_log"].append({"t": time.time(), "text": text})
+        log = [f["text"] for f in item["feedback_log"]]     
+        new_angle = reviser(item["angle"], log)             
+        state.set_stage(iid, "proposed", angle=new_angle, feedback_log=item["feedback_log"])
         return "resend"
-
+        
     if stage == "drafted":                                    # GATE 2
         if action == "approve":
             state.set_stage(iid, "approved")
-            trigger_fn("job3", item_id=iid, live=live)        # cloud publishes
-            tg_send("✅ Approved — publishing now.")
+            trigger_fn("job3", item_id=iid, live=live)        
+            tg_send("  Approved — publishing now.")
             return "advance"
         if action == "reject":
             state.set_stage(iid, "rejected")
-            tg_send("Discarded. 👍")
+            tg_send("Discarded.")
             return "advance"
-        state.add_feedback(iid, text)                         # revise -> re-draft in cloud
-        state.set_stage(iid, "topic_approved")
+            
+        # FIX: Avoid Sheets API read-after-write hazard
+        item["feedback_log"].append({"t": time.time(), "text": text})
+        state.set_stage(iid, "topic_approved", feedback_log=item["feedback_log"])
+        
         trigger_fn("job2", item_id=iid)
-        tg_send("🔄 Revising the draft in the cloud, back shortly.")
-        return "advance"                                      # wait for new 'drafted'
-
+        tg_send("  Revising the draft in the cloud, back shortly.")
+        return "advance"                                      
+        
     return "advance"
 
 def pending_item():
