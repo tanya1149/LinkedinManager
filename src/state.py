@@ -3,8 +3,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src import sheets
 
-VALID = {"proposed", "topic_approved", "revising", "drafted",
-         "approved", "published", "rejected"}
+VALID = {"proposed", "proposed_notified", "topic_approved", "revising", "drafted", 
+         "drafted_notified", "approved", "published", "rejected"}
 
 def create(angle):
     item = {"id": uuid.uuid4().hex[:12], "stage": "proposed",
@@ -73,6 +73,6 @@ if __name__ == "__main__":
     assert len(list_by_stage("proposed")) >= 1
     assert len(list_by_stage("published")) >= 1
 
-    print("lifecycle:", "proposed -> topic_approved -> drafted -> approved -> published OK")
+    print("lifecycle:", "proposed -> proposed_notified -> topic_approved -> drafted -> drafted_notified -> approved -> published OK")
     print("PHASE (state) PASS")
     print("NOTE: Check your Google Sheet 'State' tab. You will see two test rows generated. You can delete them manually.")

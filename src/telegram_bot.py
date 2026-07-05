@@ -97,7 +97,7 @@ def handle_reply(item, action, text, live=False,
                  reviser=revise_angle, trigger_fn=trigger):
     iid, stage = item["id"], item["stage"]
     
-    if stage == "proposed":                                   # GATE 1
+    if stage in ("proposed", "proposed_notified"):                                   # GATE 1
         if action == "approve":
             state.set_stage(iid, "topic_approved")
             trigger_fn("job2", item_id=iid)                   
@@ -108,14 +108,13 @@ def handle_reply(item, action, text, live=False,
             tg_send("Skipped.")
             return "advance"
             
-        # FIX: Avoid Sheets API read-after-write hazard
         item["feedback_log"].append({"t": time.time(), "text": text})
         log = [f["text"] for f in item["feedback_log"]]     
         new_angle = reviser(item["angle"], log)             
         state.set_stage(iid, "proposed", angle=new_angle, feedback_log=item["feedback_log"])
         return "resend"
         
-    if stage == "drafted":                                    # GATE 2
+    if stage in ("drafted", "drafted_notified"):                                    # GATE 2
         if action == "approve":
             state.set_stage(iid, "approved")
             trigger_fn("job3", item_id=iid, live=live)        
@@ -126,7 +125,6 @@ def handle_reply(item, action, text, live=False,
             tg_send("Discarded.")
             return "advance"
             
-        # FIX: Avoid Sheets API read-after-write hazard
         item["feedback_log"].append({"t": time.time(), "text": text})
         state.set_stage(iid, "topic_approved", feedback_log=item["feedback_log"])
         
@@ -135,6 +133,47 @@ def handle_reply(item, action, text, live=False,
         return "advance"                                      
         
     return "advance"
+
+
+def main(live=False):
+    offset = int(_read(OFFSET_FILE, "0") or 0)
+    tg_send("  Conductor online." + ("  (LIVE posting)" if live else "  (dry-run)"))
+    warned = set()
+    
+    while True:
+        # 1. Surface ANY new items waiting to be sent and lock them in "notified" state
+        item = pending_item()
+        if item:
+            save_current(item["id"])
+            if item["stage"] == "proposed":
+                send_gate1(item)
+                state.set_stage(item["id"], "proposed_notified")
+            elif item["stage"] == "drafted":
+                send_gate2(item)
+                state.set_stage(item["id"], "drafted_notified")
+
+        # 2. Process Telegram replies
+        for u in tg_updates(offset):
+            offset = u["update_id"] + 1
+            _write(OFFSET_FILE, offset)
+            
+            msg = u.get("message") or {}
+            if str(msg.get("chat", {}).get("id")) != str(CHAT()):
+                continue
+                
+            text = msg.get("text", "")
+            cur_id = load_current()
+            cur = state.load(cur_id) if cur_id else None
+            
+            if not cur or not text:
+                continue
+                
+            result = handle_reply(cur, interpret_reply(text), text, live=live)
+            if result == "advance":
+                clear_current()
+                
+        check_stuck(warned)
+        time.sleep(2)
 
 def pending_item():
     for it in state.list_by_stage("proposed") + state.list_by_stage("drafted"):
@@ -153,43 +192,43 @@ def check_stuck(warned):
                 warned.add(it["id"])
 
 # ---- main loop ----
-def main(live=False):
-    offset = int(_read(OFFSET_FILE, "0") or 0)
-    tg_send("🟢 Conductor online." + ("  (LIVE posting)" if live else "  (dry-run)"))
-    warned = set()          # near the top, before the while
+# def main(live=False):
+#     offset = int(_read(OFFSET_FILE, "0") or 0)
+#     tg_send("🟢 Conductor online." + ("  (LIVE posting)" if live else "  (dry-run)"))
+#     warned = set()          # near the top, before the while
         
-    while True:
-        # surface an item waiting at a gate
-        iid = load_current()
-        item = state.load(iid) if iid else None
-        if not item or item["stage"] not in ("proposed", "drafted"):
-            item = pending_item()
-            if item:
-                save_current(item["id"])
-                (send_gate1 if item["stage"] == "proposed" else send_gate2)(item)
-            else:
-                clear_current()
+#     while True:
+#         # surface an item waiting at a gate
+#         iid = load_current()
+#         item = state.load(iid) if iid else None
+#         if not item or item["stage"] not in ("proposed", "drafted"):
+#             item = pending_item()
+#             if item:
+#                 save_current(item["id"])
+#                 (send_gate1 if item["stage"] == "proposed" else send_gate2)(item)
+#             else:
+#                 clear_current()
 
-        # process your replies
-        for u in tg_updates(offset):
-            offset = u["update_id"] + 1
-            _write(OFFSET_FILE, offset)
-            msg = u.get("message") or {}
-            if str(msg.get("chat", {}).get("id")) != str(CHAT()):
-                continue
-            text = msg.get("text", "")
-            cur = state.load(load_current()) if load_current() else None
-            if not cur or not text:
-                continue
-            result = handle_reply(cur, interpret_reply(text), text, live=live)
-            if result == "advance":
-                clear_current()
-            else:  # resend revised version at the same gate
-                cur = state.load(cur["id"])
-                (send_gate1 if cur["stage"] == "proposed" else send_gate2)(cur)
+#         # process your replies
+#         for u in tg_updates(offset):
+#             offset = u["update_id"] + 1
+#             _write(OFFSET_FILE, offset)
+#             msg = u.get("message") or {}
+#             if str(msg.get("chat", {}).get("id")) != str(CHAT()):
+#                 continue
+#             text = msg.get("text", "")
+#             cur = state.load(load_current()) if load_current() else None
+#             if not cur or not text:
+#                 continue
+#             result = handle_reply(cur, interpret_reply(text), text, live=live)
+#             if result == "advance":
+#                 clear_current()
+#             else:  # resend revised version at the same gate
+#                 cur = state.load(cur["id"])
+#                 (send_gate1 if cur["stage"] == "proposed" else send_gate2)(cur)
 
-        check_stuck(warned)
-        time.sleep(2)
+#         check_stuck(warned)
+#         time.sleep(2)
 
 if __name__ == "__main__":
     if "--whoami" in sys.argv:
