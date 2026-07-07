@@ -17,9 +17,9 @@ CHAT = lambda: config.get("TELEGRAM_CHAT_ID")
 
 # ---- telegram I/O ----
 def tg_send(text):
-    requests.post(API("sendMessage"),
+    response = requests.post(API("sendMessage"),
                   json={"chat_id": CHAT(), "text": text}, timeout=30)
-
+    print(f"Telegram API Response: {response.text}")
 
 def tg_photo(path):
     if not path or not os.path.exists(path):
