@@ -59,11 +59,10 @@ def telegram_webhook(request):
 
     # 4) do the work. Always 200 afterwards so Telegram doesn't retry-storm;
     #    surface failures to the chat instead.
-    # 4) do the work. Always 200 afterwards so Telegram doesn't retry-storm;
-    #    surface failures to the chat instead.
     try:
         item = pending_item()               # the single item waiting at a gate
         if not item:
+            print("LOG: No item found, sending 'Nothing is waiting' message")
             tg_send("Nothing is waiting for approval right now.")
             return ("", 200)
 
