@@ -18,8 +18,12 @@ from src.telegram_bot import interpret_reply, handle_reply, pending_item
 
 SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token"
 
-# words that manually kick off a fresh proposal (job1), on demand
 NEW_CMDS = ("/new", "/propose")
+
+# every stage that counts as "in flight" (i.e. not finished), furthest-along first
+# so a stuck/advanced item is found before an earlier one.
+NONTERMINAL = ("approved", "drafted", "drafted_notified", "revising",
+               "topic_approved", "proposed_notified", "proposed")
 
 
 def _live():
@@ -28,6 +32,17 @@ def _live():
 
 def _chat_ok(msg):
     return str(msg.get("chat", {}).get("id")) == str(config.get("TELEGRAM_CHAT_ID"))
+
+
+def current_item():
+    """The single in-flight item, whether waiting at a gate OR stuck mid-job
+    (topic_approved/approved after a failed job). Unlike pending_item(), this
+    sees the non-gate stages, which is what makes /retry and /restart possible."""
+    for st in NONTERMINAL:
+        items = state.list_by_stage(st)
+        if items:
+            return max(items, key=lambda x: x.get("updated", 0))
+    return None
 
 
 def _already_processed(update_id):
@@ -67,16 +82,54 @@ def telegram_webhook(request):
     try:
         cmd = text.strip().lower()
 
-        # MANUAL TRIGGER: /new (or /propose) kicks off job1 on demand.
-        # Placed before the pending-item check so it works when the queue is empty.
+        # ---------------- MANUAL COMMANDS (work regardless of gate state) ----------------
+
+        # /new — reject whatever is in flight, then propose a brand-new topic.
         if cmd in NEW_CMDS:
-            if pending_item():
-                tg_send("You already have an item awaiting approval — clear it "
-                        "with 'ok' or 'no' first, then send /new.")
+            it = current_item()
+            if it:
+                state.set_stage(it["id"], "rejected")
+                trigger("job1")
+                tg_send("🆕 Rejected the current thread — proposing a fresh topic, back in ~1 min.")
             else:
                 trigger("job1")
                 tg_send("🆕 Proposing a fresh topic — back in ~1 min.")
             return ("", 200)
+
+        # /retry — resume the step that broke, keeping the item, its angle, and its feedback.
+        if cmd == "/retry":
+            it = current_item()
+            if not it:
+                tg_send("Nothing in flight to retry.")
+            elif it["stage"] == "topic_approved":
+                trigger("job2", item_id=it["id"])
+                tg_send("🔁 Retrying the draft (job2) — back shortly.")
+            elif it["stage"] == "approved":
+                trigger("job3", item_id=it["id"], live=_live())
+                tg_send("🔁 Retrying publish (job3) — back shortly.")
+            elif it["stage"] in ("proposed", "proposed_notified"):
+                send_gate1(it)     # nothing failed — just re-show the gate
+            elif it["stage"] in ("drafted", "drafted_notified"):
+                send_gate2(it)
+            else:
+                tg_send(f"Item is in '{it['stage']}' — nothing to retry.")
+            return ("", 200)
+
+        # /restart — same item id, keep the topic, WIPE the draft + feedback, re-draft clean.
+        if cmd == "/restart":
+            it = current_item()
+            if not it:
+                tg_send("Nothing in flight to restart.")
+            elif it["stage"] in ("proposed", "proposed_notified"):
+                tg_send("This topic hasn't been drafted yet — reply 'ok' to draft it, "
+                        "send feedback to revise, or /new for a different topic.")
+            else:
+                state.set_stage(it["id"], "topic_approved", feedback_log=[], deck=None)
+                trigger("job2", item_id=it["id"])
+                tg_send("♻️ Restarting this topic with a clean draft — back shortly.")
+            return ("", 200)
+
+        # ---------------- NORMAL GATE FLOW ----------------
 
         item = pending_item()               # the single item waiting at a gate
         if not item:
@@ -84,7 +137,7 @@ def telegram_webhook(request):
             tg_send("Nothing is waiting for approval right now. Send /new to propose one.")
             return ("", 200)
 
-        # FIX: The Escape Hatch. If you type "resend" or "?", it forces a ping.
+        # Escape hatch: "resend" or "?" re-sends the current gate as-is.
         if cmd in ("resend", "?"):
             cur = state.load(item["id"])
             (send_gate1 if cur["stage"] in ("proposed", "proposed_notified") else send_gate2)(cur)
