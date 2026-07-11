@@ -13,9 +13,13 @@ import functions_framework
 import config
 from src import state, sheets
 from src.notify import tg_send, send_gate1, send_gate2
+from src.gh_trigger import trigger
 from src.telegram_bot import interpret_reply, handle_reply, pending_item
 
 SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token"
+
+# words that manually kick off a fresh proposal (job1), on demand
+NEW_CMDS = ("/new", "/propose")
 
 
 def _live():
@@ -61,14 +65,27 @@ def telegram_webhook(request):
     # 4) do the work. Always 200 afterwards so Telegram doesn't retry-storm;
     #    surface failures to the chat instead.
     try:
+        cmd = text.strip().lower()
+
+        # MANUAL TRIGGER: /new (or /propose) kicks off job1 on demand.
+        # Placed before the pending-item check so it works when the queue is empty.
+        if cmd in NEW_CMDS:
+            if pending_item():
+                tg_send("You already have an item awaiting approval — clear it "
+                        "with 'ok' or 'no' first, then send /new.")
+            else:
+                trigger("job1")
+                tg_send("🆕 Proposing a fresh topic — back in ~1 min.")
+            return ("", 200)
+
         item = pending_item()               # the single item waiting at a gate
         if not item:
             print("LOG: No item found, sending 'Nothing is waiting' message")
-            tg_send("Nothing is waiting for approval right now.")
+            tg_send("Nothing is waiting for approval right now. Send /new to propose one.")
             return ("", 200)
 
         # FIX: The Escape Hatch. If you type "resend" or "?", it forces a ping.
-        if text.strip().lower() in ("resend", "?"):
+        if cmd in ("resend", "?"):
             cur = state.load(item["id"])
             (send_gate1 if cur["stage"] in ("proposed", "proposed_notified") else send_gate2)(cur)
             return ("", 200)
