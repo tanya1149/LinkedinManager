@@ -87,5 +87,49 @@ def post_images(text, image_paths):
     r.raise_for_status()
     return r.headers.get("x-restli-id")
 
+
+# ---- documents (LinkedIn organic "carousel" = a multi-page PDF document post) ----
+def _register_document():
+    """Step 1: register a document upload; returns (uploadUrl, document URN)."""
+    urn = config.get("LINKEDIN_PERSON_URN")
+    body = {"initializeUploadRequest": {"owner": urn}}
+    r = requests.post("https://api.linkedin.com/rest/documents?action=initializeUpload",
+                      headers=_headers(), json=body)
+    r.raise_for_status()
+    v = r.json()["value"]
+    return v["uploadUrl"], v["document"]
+
+def _upload_document_bytes(upload_url, path):
+    """Step 2: PUT the raw PDF bytes to the returned upload URL (raw Bearer, like images)."""
+    with open(path, "rb") as f:
+        r = requests.put(upload_url,
+                         headers={"Authorization": f"Bearer {config.get('LINKEDIN_ACCESS_TOKEN')}"},
+                         data=f.read())
+    r.raise_for_status()
+
+def upload_document(path):
+    """Steps 1+2 combined -> returns the document URN to attach to a post."""
+    upload_url, doc = _register_document()
+    _upload_document_bytes(upload_url, path)
+    return doc
+
+def post_document(text, pdf_path, title="Carousel"):
+    """Publish caption + multi-page PDF. LinkedIn renders each page as a swipeable slide.
+    (This is the ONLY supported organic carousel format since LinkedIn removed
+    native multi-image carousels.)"""
+    urn = config.get("LINKEDIN_PERSON_URN")
+    doc = upload_document(pdf_path)
+    body = {
+        "author": urn, "commentary": text, "visibility": "PUBLIC",
+        "distribution": {"feedDistribution": "MAIN_FEED",
+                         "targetEntities": [], "thirdPartyDistributionChannels": []},
+        "content": {"media": {"id": doc, "title": title}},
+        "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False,
+    }
+    r = requests.post("https://api.linkedin.com/rest/posts", headers=_headers(), json=body)
+    r.raise_for_status()
+    return r.headers.get("x-restli-id")
+
+
 if __name__ == "__main__":
     print("Person URN:", get_person_urn())

@@ -24,18 +24,27 @@ def run(item_id, dry_run=True):
         visuals = item.get("visual_paths") or []
     
     if dry_run:
-        print(f"  [DRY] would post format={fmt}, caption {len(caption)}ch, "
-              f"images={len(visuals)}")
+        kind = ("pdf-document" if fmt == "carousel"
+                else "text" if (fmt == "text" or not visuals) else "image")
+        print(f"  [DRY] would post format={fmt} as {kind}, caption {len(caption)}ch, "
+              f"pages/images={len(visuals)}")
         urn = "urn:li:share:DRYRUN"
     elif fmt == "text" or not visuals:
         from src.linkedin_client import post_text
         urn = post_text(caption)
-    else:
+    elif fmt == "carousel":
+        # LinkedIn organic carousels = a multi-page PDF "document" post.
+        from src.render import images_to_pdf
+        from src.linkedin_client import post_document
+        pdf = images_to_pdf(visuals, f"data/output/_pub_{item_id}.pdf")
+        title = ((deck.get("slides") or [{}])[0].get("title")
+                 or angle.get("headline", "Carousel"))[:100]
+        urn = post_document(caption, pdf, title=title)
+    else:  # chart / stat-card -> single image
         from src.linkedin_client import post_images
         urn = post_images(caption, visuals)
-        # carousel/chart/stat-card all attach now
         
-    print(f"  published format={fmt} with {len(visuals)} image(s)")
+    print(f"  published format={fmt} with {len(visuals)} slide/image(s)")
     # --------------------------------
 
     # log to Sheet's Published tab (feeds future non-repetition + metrics)

@@ -59,6 +59,19 @@ def render(deck, outdir="data/output"):
         b.close()
     return paths
 
+
+def images_to_pdf(image_paths, outpath="data/output/carousel.pdf"):
+    """Stitch rendered slide PNGs into ONE multi-page PDF (one slide per page).
+    This is what gets uploaded as a LinkedIn organic 'carousel' document post."""
+    from PIL import Image
+    if not image_paths:
+        raise ValueError("images_to_pdf: no slide images to combine")
+    os.makedirs(os.path.dirname(outpath) or ".", exist_ok=True)
+    imgs = [Image.open(p).convert("RGB") for p in image_paths]
+    imgs[0].save(outpath, save_all=True, append_images=imgs[1:], format="PDF", resolution=100.0)
+    return outpath
+
+
 if __name__ == "__main__":
     deck = json.load(open("data/last_deck.json"))
     paths = render(deck)
