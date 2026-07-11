@@ -33,7 +33,9 @@ Return JSON: {{"format":"chart","mode":"A or B",
 "x_labels":["..."],"series":[{{"name":"label","values":[1,2,3]}}],
 "source":"public source","takeaway":"the gut-punch the chart proves"}}}}""",
 
-    "carousel": f"""Format = CAROUSEL (7-9 slides + caption).
+    "carousel": f"""Format = CAROUSEL. Default 7-9 slides, but honor any slide count the
+user's revision instructions request. Allowed range: 3 to 9 slides total (including the
+cover and the CTA). Never exceed 9.
 Return JSON: {{"format":"carousel","mode":"A or B",
 "caption":"<{CAPTION_SPEC}>",
 "slides":[
@@ -43,30 +45,38 @@ Return JSON: {{"format":"carousel","mode":"A or B",
   {{"type":"cta","header":"closing gut-punch line","subtitle":"soft CTA"}}
 ]}}
 Rules: each content slide = ONE idea, 3-5 bullets max, lead with numbers,
-last bullet the most contrarian.""",
+last bullet the most contrarian. Never repeat the same point across two slides —
+each slide must add something genuinely new.""",
 }
 
 def write_post(angle):
     fmt = angle.get("format", "carousel")
     if fmt not in FORMAT_INSTRUCTIONS:
         fmt = "carousel"
-        
+
     # Build the base instructions
     user = f"""Angle: {angle['headline']} 
 Domain: {angle.get('domain','?')} | Hook: {angle.get('hook_type','?')} 
 Data hook: {angle.get('data_hook','?')} 
 Why now (real trend): {angle.get('why_now','?')}
 """
-    
-    # Inject the feedback loop if it exists
-    if angle.get("extra_direction"):
-        user += f"\nCRITICAL REVISION INSTRUCTIONS FROM USER: {angle['extra_direction']}\n(You MUST apply this feedback to the draft).\n"
-        
-    # CACHE BUSTER: Force Groq to treat this as a brand new request
+
+    # CACHE BUSTER: Force the model to treat this as a brand new request
     user += f"\n[Request ID: {time.time()}]\n"
-    
-    user += f"\n{FORMAT_INSTRUCTIONS[fmt]}"
-    
+
+    # Base format spec FIRST (the default template)...
+    user += f"\n{FORMAT_INSTRUCTIONS[fmt]}\n"
+
+    # ...then the user's revision feedback LAST, with explicit precedence so it
+    # outranks the defaults above (including slide count, structure, and tone).
+    if angle.get("extra_direction"):
+        user += ("\n=== USER REVISION INSTRUCTIONS — HIGHEST PRIORITY ===\n"
+                 f"{angle['extra_direction']}\n"
+                 "Apply ALL of these. They OVERRIDE any conflicting default rule above, "
+                 "including the number of slides, the structure, the tone, and the wording. "
+                 "If a specific slide count is requested, produce EXACTLY that many "
+                 "(never fewer than 3, never more than 9).\n")
+
     deck = chat_json(SYSTEM_WRITE, user, temperature=0.8)
     deck["format"] = fmt  # enforce, in case the model omits it
     return deck
@@ -85,7 +95,10 @@ def validate(deck):
         c = deck["chart"]
         assert c.get("series") and c.get("chart_type"), "chart missing series/type"
     elif fmt == "carousel":
-        assert 6 <= len(deck["slides"]) <= 10, "carousel slide count off"
+        n = len(deck["slides"])
+        # 3-9 keeps the whole range publishable: post_images() allows max 9 images,
+        # and a carousel needs at least a cover + one content + a CTA.
+        assert 3 <= n <= 9, f"carousel slide count off (got {n}, allowed 3-9)"
     else:
         raise AssertionError(f"unknown format {fmt}")
     return True
