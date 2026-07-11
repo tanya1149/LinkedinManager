@@ -57,6 +57,9 @@ def run(item_id, dry_run=True):
     })
     state.set_stage(item_id, "published", post_urn=urn)
     print(f"PUBLISHED {item_id} -> {urn}  (logged to Sheet)")
+    if not dry_run:
+        from src.notify import tg_send
+        tg_send(f"✅ Published to LinkedIn:\nhttps://www.linkedin.com/feed/update/{urn}")
     return urn
 
 if __name__ == "__main__":

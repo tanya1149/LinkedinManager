@@ -1,4 +1,4 @@
-import sys, os, json, time
+import sys, os, json, time, re
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.llm import chat_json
 from src.voice import SYSTEM_WRITE
@@ -8,10 +8,36 @@ from src.voice import SYSTEM_WRITE
 # Visual formats also return a 'mode' (A=dark for AI/career/data/fintech/macro,
 # B=light for personal/relatable) consumed later by brand.py-themed renderers.
 
-CAPTION_SPEC = ("LinkedIn caption 900-1300 chars. Hook in first 12 words (sits above "
-                "the 'see more' fold). Sharp/satirical/relatable voice. Lead with a real "
-                "public number. Gut-punch closer + soft CTA (e.g. 'Save this if you're "
-                "tracking X'). Public data only, no work-log narratives.")
+CAPTION_SPEC = (
+    "LinkedIn caption, 900-1300 characters, written for how LinkedIn ACTUALLY renders. "
+    "LinkedIn does NOT support markdown: never use #, never use - or * as bullets, never _italics_. "
+    "The ONLY markup allowed is **double asterisks** around 2-4 key phrases to emphasise "
+    "(these are converted to bold later) — use nothing else. "
+    "Format for skimmability using LINE BREAKS (\\n), not markdown: "
+    "(1) HOOK in the FIRST TWO LINES — the single most arresting public NUMBER or claim, "
+    "punchy enough to earn the click before the 'see more' fold; put a blank line after it. "
+    "(2) Then 2-4 short lines, one idea per line, with blank lines between thoughts. If you list "
+    "items, open each line with an emoji bullet (like the small square, the pointing hand, or a check). "
+    "(3) A gut-punch closing line + a soft CTA (e.g. 'Save this if you are tracking X'). "
+    "Use a MODERATE amount of emoji: emoji bullets for any list, plus a couple of accent emojis — "
+    "at most one emoji per line, never decorative spam. "
+    "Sharp/satirical/relatable voice. Lead with a real public number. Public data only, no work-log narratives."
+)
+
+
+# --- Unicode 'bold' emphasis: model marks **like this**, we convert deterministically ---
+def _bold_char(ch):
+    o = ord(ch)
+    if "A" <= ch <= "Z": return chr(0x1D5D4 + o - 65)   # sans-serif bold A-Z
+    if "a" <= ch <= "z": return chr(0x1D5EE + o - 97)   # sans-serif bold a-z
+    if "0" <= ch <= "9": return chr(0x1D7EC + o - 48)   # sans-serif bold 0-9
+    return ch
+
+def apply_emphasis(text):
+    if not isinstance(text, str):
+        return text
+    text = re.sub(r"\*\*(.+?)\*\*", lambda m: "".join(_bold_char(c) for c in m.group(1)), text)
+    return text.replace("**", "")   # drop any stray/unbalanced markers so none leak to LinkedIn
 
 FORMAT_INSTRUCTIONS = {
     "text": f"""Format = TEXT-ONLY. The caption IS the entire post — no attachment.
@@ -82,6 +108,8 @@ Why now (real trend): {angle.get('why_now','?')}
 
     deck = chat_json(SYSTEM_WRITE, user, temperature=0.8)
     deck["format"] = fmt  # enforce, in case the model omits it
+    if isinstance(deck.get("caption"), str):
+        deck["caption"] = apply_emphasis(deck["caption"])   # **marks** -> Unicode bold
     return deck
 
 # ---- validation reused by the test gate and later by the pipeline ------------
