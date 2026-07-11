@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 
 from src.brand import MODES, GOOGLE_FONTS_URL
 
-def slide_html(s, c):
+def slide_html(s, c, mode="A", idx=0, outdir="data/output"):
     if s["type"] == "cover":
         inner = f"""<div class="hdr"><div class="band">{s['title']}</div></div>
         <div class="sub big">{s.get('subtitle','')}</div>
@@ -13,6 +13,14 @@ def slide_html(s, c):
         inner = f"""<div class="hdr"><div class="band">{s['header']}</div></div>
         <div class="sub big">{s.get('subtitle','')}</div>
         <div class="sig">— Tanya Gupta</div>"""
+    elif s["type"] == "chart":
+        import base64
+        from src.charts import render_chart
+        _png = render_chart(s.get("chart", {}), mode, f"{outdir}/_chartslide_{idx}.png")
+        _b64 = base64.b64encode(open(_png, "rb").read()).decode("ascii")
+        inner = f"""<div class="num">{s.get('slide_no','')}</div>
+        <div class="hdr"><div class="band">{s.get('header','')}</div></div>
+        <div class="chartwrap"><img class="chartimg" src="data:image/png;base64,{_b64}"/></div>"""
     else:
         bullets = "".join(f"<li>{b}</li>" for b in s.get("bullets", []))
         inner = f"""<div class="num">{s.get('slide_no','')}</div>
@@ -20,9 +28,10 @@ def slide_html(s, c):
         <div class="sub">{s.get('subtitle','')}</div><ul>{bullets}</ul>"""
     return f'<div class="slide">{inner}</div>'
 
-def build_page(deck):
-    c = MODES[deck.get("mode", "A")]
-    slides = "".join(slide_html(s, c) for s in deck["slides"])
+def build_page(deck, outdir="data/output"):
+    mode = deck.get("mode", "A")
+    c = MODES[mode]
+    slides = "".join(slide_html(s, c, mode, i, outdir) for i, s in enumerate(deck["slides"]))
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
 <link href="{GOOGLE_FONTS_URL}" rel="stylesheet">
 <style>
@@ -42,11 +51,13 @@ def build_page(deck):
  .num{{position:absolute;top:60px;right:70px;font-family:'Space Grotesk';font-weight:700;
    font-size:130px;color:{c['accent']};opacity:.25;transform:rotate(-5deg)}}
  .sig{{font-family:'Caveat';font-size:54px;color:{c['accent']};margin-top:20px}}
+ .chartwrap{{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;width:100%}}
+ .chartimg{{max-width:100%;max-height:100%;object-fit:contain;border-radius:14px}}
 </style></head><body>{slides}</body></html>"""
 
 def render(deck, outdir="data/output"):
     os.makedirs(outdir, exist_ok=True)
-    html = build_page(deck)
+    html = build_page(deck, outdir)
     open("data/preview.html", "w").write(html)  # open this in a browser to eyeball
     paths = []
     with sync_playwright() as p:

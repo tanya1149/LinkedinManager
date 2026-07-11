@@ -36,14 +36,17 @@ Return JSON: {{"format":"chart","mode":"A or B",
     "carousel": f"""Format = CAROUSEL. Default 7-9 slides, but honor any slide count the
 user's revision instructions request. Allowed range: 3 to 9 slides total (including the
 cover and the CTA). Never exceed 9.
+Slide types you may use:
+  cover:   {{"type":"cover","title":"big bold hook","subtitle":"what the data/reality says"}}
+  content: {{"type":"content","slide_no":N,"header":"the finding","subtitle":"the nuance/irony","bullets":["bold claim — public source/implication","..."]}}
+  chart:   {{"type":"chart","slide_no":N,"header":"what the data shows","chart":{{"chart_type":"bar|line|comparison","x_labels":["..."],"series":[{{"name":"label","values":[1,2,3]}}],"source":"public source"}}}}
+  cta:     {{"type":"cta","header":"closing gut-punch line","subtitle":"soft CTA"}}
+Use AT MOST ONE chart slide, and ONLY when a few public numbers tell the story better than
+bullets (a trend, a comparison, a before/after). Use honest public/illustrative numbers and
+name the source. If there's no such data, skip the chart slide entirely.
 Return JSON: {{"format":"carousel","mode":"A or B",
 "caption":"<{CAPTION_SPEC}>",
-"slides":[
-  {{"type":"cover","title":"big bold hook","subtitle":"what the data/reality says"}},
-  {{"type":"content","slide_no":2,"header":"the finding","subtitle":"the nuance/irony",
-    "bullets":["bold claim — public source/implication","..."]}},
-  {{"type":"cta","header":"closing gut-punch line","subtitle":"soft CTA"}}
-]}}
+"slides":[ ...cover first, then a mix of content/chart slides, cta last... ]}}
 Rules: each content slide = ONE idea, 3-5 bullets max, lead with numbers,
 last bullet the most contrarian. Never repeat the same point across two slides —
 each slide must add something genuinely new.""",
@@ -99,6 +102,11 @@ def validate(deck):
         # 3-9 keeps the whole range publishable: post_images() allows max 9 images,
         # and a carousel needs at least a cover + one content + a CTA.
         assert 3 <= n <= 9, f"carousel slide count off (got {n}, allowed 3-9)"
+        for _s in deck["slides"]:
+            if _s.get("type") == "chart":
+                _ch = _s.get("chart", {})
+                assert _ch.get("series") and _ch.get("chart_type"), \
+                    "carousel chart slide missing series/chart_type"
     else:
         raise AssertionError(f"unknown format {fmt}")
     return True
