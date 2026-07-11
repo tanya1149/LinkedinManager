@@ -5,8 +5,9 @@ on:
       job: {description: "job1 | job2 | job3", required: true, default: "job1"}
       item_id: {description: "item id", required: false, default: ""}
       live: {description: "true to really post", required: false, default: "false"}
-  schedule:
-    - cron: "30 4 * * 1,4"
+  # schedule removed — the external cron (cron-job.org) now triggers job1 via
+  # the workflow_dispatch API, so GitHub's 60-day inactivity auto-disable can't
+  # silently stop the heartbeat.
 
 jobs:
   run:

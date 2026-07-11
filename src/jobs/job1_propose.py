@@ -5,9 +5,19 @@ from src.decide import decide
 from src import state
 from src import sheets
 from src.notify import send_gate1, tg_send
+from src.telegram_bot import pending_item
 
 def run(top_n=1, force_backlog_contains=None):
     try:
+        # one-in-flight guard: don't stack a new proposal if something is already
+        # waiting at a gate. A manual forced run (--backlog=...) bypasses this.
+        if not force_backlog_contains:
+            waiting = pending_item()
+            if waiting:
+                print(f"Skip: item {waiting['id']} already awaiting approval "
+                      f"(stage={waiting['stage']}). No new proposal this cycle.")
+                return []
+
         backlog = sheets.get_backlog(open_only=True)
         chosen = []
 
