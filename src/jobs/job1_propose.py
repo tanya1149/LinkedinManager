@@ -16,7 +16,7 @@ def run(top_n=1, force_backlog_contains=None):
             assert match, f"No open backlog idea containing '{force_backlog_contains}'"
             kept, _ = decide(backlog=[match[0]], trends=[])
             chosen = [a for a in kept if a.get("source_type") == "backlog"][:top_n]
-        
+
         elif backlog:
             print(f"Evaluating {len(backlog)} open backlog ideas...")
             kept, _ = decide(backlog=backlog, trends=[], use_sheet=False)
@@ -35,16 +35,16 @@ def run(top_n=1, force_backlog_contains=None):
         for a in chosen:
             it = state.create(a)
             items.append(it)
-            
-            # FOR BACKLOG only idea needed.
-        if a.get("source_type") == "backlog" and a.get("idea"):
-            sheets.update_backlog_status(a["idea"], new_status="Proposed")
-                
+
+            # mark the backlog idea as used — ONLY relevant for backlog-sourced angles
+            if a.get("source_type") == "backlog" and a.get("idea"):
+                sheets.update_backlog_status(a["idea"], new_status="Proposed")
+
             print(f"  proposed {it['id']} [{a.get('source_type','?')}|{a['domain']}] {a['headline'][:60]}")
-            
-            # PUSH: Instantly push the new notification to Telegram
+
+            # PUSH: notify Gate 1 for EVERY proposed item, regardless of source
             send_gate1(it)
-            
+
         print(f"PROPOSED {len(items)} item(s) (awaiting Gate 1)")
         return items
 
