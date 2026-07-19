@@ -1,70 +1,66 @@
-import sys
-import os
+import sys, os, uuid, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from src.decide import decide
 from src import state
-from src import sheets
-from src.notify import send_gate1, tg_send
-from src.telegram_bot import pending_item
+from src.notify import send_gate1_set
 
-def run(top_n=1, force_backlog_contains=None):
-    try:
-        # one-in-flight guard: don't stack a new proposal if something is already
-        # waiting at a gate. A manual forced run (--backlog=...) bypasses this.
-        if not force_backlog_contains:
-            waiting = pending_item()
-            if waiting:
-                print(f"Skip: item {waiting['id']} already awaiting approval "
-                      f"(stage={waiting['stage']}). No new proposal this cycle.")
-                return []
+# Belt-and-suspenders cooldown on top of the in-flight check below: Sheets
+# gives us no real mutex, so two near-simultaneous triggers (cron + a manual
+# /new, or a retried dispatch) can both pass the in-flight check before either
+# has written its state row. A short cooldown closes most of that window.
+# This job can be triggered directly by the external cron, bypassing the
+# webhook entirely, so this lock must live here — checking only in main.py
+# would not be authoritative.
+COOLDOWN_SECONDS = 120
 
-        backlog = sheets.get_backlog(open_only=True)
-        chosen = []
 
-        if force_backlog_contains:
-            match = [b for b in backlog if force_backlog_contains.lower() in b.get("idea", "").lower()]
-            assert match, f"No open backlog idea containing '{force_backlog_contains}'"
-            kept, _ = decide(backlog=[match[0]], trends=[])
-            chosen = [a for a in kept if a.get("source_type") == "backlog"][:top_n]
+def _locked():
+    for st in state.INFLIGHT_STAGES:
+        if state.list_by_stage(st):
+            return f"already in flight (stage={st})"
+    meta = state.load_raw("__job1_last__") or {}
+    elapsed = time.time() - meta.get("t", 0)
+    if elapsed < COOLDOWN_SECONDS:
+        return f"cooldown active ({COOLDOWN_SECONDS - elapsed:.0f}s left)"
+    return None
 
-        elif backlog:
-            print(f"Evaluating {len(backlog)} open backlog ideas...")
-            kept, _ = decide(backlog=backlog, trends=[], use_sheet=False)
-            chosen = [a for a in kept if a.get("source_type") == "backlog"][:top_n]
 
-        if not chosen and not force_backlog_contains:
-            print("No backlog ideas yielded an angle. Falling back to fresh trends...")
-            kept, _ = decide(backlog=[], use_sheet=False)
-            chosen = kept[:top_n]
+def run(top_n=3, force_backlog_contains=None):
+    reason = _locked()
+    if reason:
+        print(f"job1 SKIPPED — {reason}")
+        return None
+    state.save_raw({"id": "__job1_last__", "stage": "meta", "t": time.time()})
 
-        if not chosen:
-            print("No angles survived guards.")
-            return []
+    backlog = None
+    if force_backlog_contains:
+        from src import sheets
+        bl = sheets.get_backlog(open_only=True)
+        match = [b for b in bl if force_backlog_contains.lower() in b.get("idea","").lower()]
+        assert match, f"No backlog idea containing '{force_backlog_contains}'"
+        backlog = match
 
-        items = []
-        for a in chosen:
-            it = state.create(a)
-            items.append(it)
+    kept, dropped = decide(backlog=backlog, n=top_n)
+    if not kept:
+        print("No angles survived guards."); return None
 
-            # mark the backlog idea as used — ONLY relevant for backlog-sourced angles
-            if a.get("source_type") == "backlog" and a.get("idea"):
-                sheets.update_backlog_status(a["idea"], new_status="Proposed")
-
-            print(f"  proposed {it['id']} [{a.get('source_type','?')}|{a['domain']}] {a['headline'][:60]}")
-
-            # PUSH: notify Gate 1 for EVERY proposed item, regardless of source
-            send_gate1(it)
-
-        print(f"PROPOSED {len(items)} item(s) (awaiting Gate 1)")
-        return items
-
-    except Exception as ex:
-        tg_send(f"⚠️ job1_propose failed: {ex}")
-        raise
+    # store the whole batch as ONE proposal set
+    set_item = {
+        "id": uuid.uuid4().hex[:12],
+        "stage": "proposed_set",
+        "candidates": kept,           # list of angle dicts
+        "picked_index": None,
+        "feedback_log": [],
+        "created": time.time(), "updated": time.time(),
+    }
+    state.save_raw(set_item)          # see Step 2 for save_raw
+    for i, a in enumerate(kept, 1):
+        print(f"  [{i}] [{a.get('genre')}|{a.get('treatment')}] {a['headline'][:55]}")
+    print(f"PROPOSED set {set_item['id']} with {len(kept)} candidates (awaiting Gate 1)")
+    send_gate1_set(set_item)
+    return set_item
 
 if __name__ == "__main__":
-    force = None
-    for arg in sys.argv[1:]:
-        if arg.startswith("--backlog="):
-            force = arg.split("=", 1)[1]
+    import sys
+    force = next((a.split("=",1)[1] for a in sys.argv[1:] if a.startswith("--backlog=")), None)
     run(force_backlog_contains=force)

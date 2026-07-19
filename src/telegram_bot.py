@@ -8,7 +8,8 @@ from src.decide import revise_angle
 from src.gh_trigger import trigger
 
 # New stateless notification module imports
-from src.notify import tg_send, tg_photo, send_gate1, send_gate2
+from src.notify import (tg_send, tg_photo, send_gate1, send_gate2, send_gate1_set,
+                        send_gate1_confirm, parse_pick)
 
 APPROVE = {"ok", "okay", "approve", "approved", "yes", "y", "go", "publish", "post", " "}
 REJECT  = {"no", "n", "reject", "skip", "kill", "drop"}
@@ -20,6 +21,56 @@ def interpret_reply(text):
     if t in REJECT:
         return "reject"
     return "revise"
+
+def handle_set_reply(s, text, live=False, trigger_fn=trigger, reviser=revise_angle):
+    idx, feedback = parse_pick(text, len(s["candidates"]))
+    if idx == "reject":
+        # reject all -> re-run job1 for a fresh set
+        state.set_stage(s["id"], "rejected")
+        tg_send("All rejected. 🔄 Fetching a fresh set...")
+        trigger_fn("job1")
+        return "advance"
+    if idx is None:
+        tg_send("Didn't catch that — reply a number 1-%d, optionally with changes, or 'no'."
+                % len(s["candidates"]))
+        return "resend_none"   # keep waiting, don't re-send the whole set
+
+    angle = s["candidates"][idx]
+    if feedback:                                   # pick + revise
+        s["feedback_log"].append({"t": __import__("time").time(), "text": feedback})
+        angle = reviser(angle, [f["text"] for f in s["feedback_log"]])
+        s["candidates"][idx] = angle
+        s["picked_index"] = idx
+        s["stage"] = "await_confirm"
+        state.save_raw(s)
+        send_gate1_confirm(s)          # show the revised single angle for confirmation
+        return "resend_none"
+
+    # clean pick -> promote to a real item and draft
+    return _promote_and_draft(s, idx, trigger_fn)
+
+def _promote_and_draft(s, idx, trigger_fn):
+    angle = s["candidates"][idx]
+    item = state.create(angle)                     # normal item, stage 'proposed'
+    state.set_stage(item["id"], "topic_approved")
+    state.set_stage(s["id"], "rejected")           # close the set
+    trigger_fn("job2", item_id=item["id"])
+    tg_send(f"✅ Picked #{idx+1} — building the draft in the cloud, ~2 min.")
+    return "advance"
+
+def handle_confirm_reply(s, text, trigger_fn=trigger, reviser=revise_angle):
+    idx = s["picked_index"]
+    if interpret_reply(text) == "approve":
+        return _promote_and_draft(s, idx, trigger_fn)
+    if interpret_reply(text) == "reject":
+        state.set_stage(s["id"], "rejected"); tg_send("Dropped. 🔄 Fetching fresh set...")
+        trigger_fn("job1"); return "advance"
+    # more feedback -> revise again, compounding
+    s["feedback_log"].append({"t": __import__("time").time(), "text": text})
+    angle = reviser(s["candidates"][idx], [f["text"] for f in s["feedback_log"]])
+    s["candidates"][idx] = angle; state.save_raw(s)
+    send_gate1_confirm(s)
+    return "resend_none"
 
 def handle_reply(item, action, text, live=False,
                  reviser=revise_angle, trigger_fn=trigger):

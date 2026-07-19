@@ -14,6 +14,8 @@ from src import blobstore
 API = lambda m: f"https://api.telegram.org/bot{config.get('TELEGRAM_BOT_TOKEN')}/{m}"
 CHAT = lambda: config.get("TELEGRAM_CHAT_ID")
 
+REJECT = {"no", "n", "reject", "skip", "kill", "drop"}
+
 
 # ---- telegram I/O ----
 def tg_send(text):
@@ -30,16 +32,41 @@ def tg_photo(path):
 
 
 # ---- gate messages (now called by the JOBS, not the bot loop) ----
-def send_gate1(item):
-    a = item["angle"]
-    tg_send(
-        f"📋 GATE 1 — Topic & Angle  (#{item['id']})\n\n"
-        f"Headline: {a.get('headline')}\n"
-        f"Domain: {a.get('domain')}  |  Format: {a.get('format')}\n"
-        f"Hook: {a.get('hook_type')}\n"
-        f"Why now: {a.get('why_now')}\n"
-        f"Data hook: {a.get('data_hook')}\n\n"
-        f"Reply: 'ok' to build it, 'no' to skip, or type changes to revise.")
+def send_gate1_set(s):
+    lines = [f"📋 GATE 1 — Pick a topic  (set #{s['id']})\n"]
+    for i, a in enumerate(s["candidates"], 1):
+        lines.append(
+            f"{i}. {a['headline']}\n"
+            f"   {a.get('genre')} · {a.get('treatment')} · {a.get('format')}\n"
+            f"   why: {a.get('why_now','')[:80]}\n")
+    lines.append("Reply: a number (e.g. 2) to pick · '2 <changes>' to pick & revise · "
+                 "'no' to reject all.")
+    tg_send("\n".join(lines))
+
+def parse_pick(text, n):
+    """Return (index0, feedback) or ('reject', None) or (None, None) if unparseable."""
+    t = text.strip().lower()
+    if t in REJECT or t in ("no", "skip", "skip all", "none"):
+        return "reject", None
+    # leading number, optional trailing feedback
+    import re
+    m = re.match(r"^\s*([1-9])\b(.*)$", text.strip())
+    if not m:
+        return None, None
+    idx = int(m.group(1)) - 1
+    if idx >= n:
+        return None, None
+    feedback = m.group(2).strip(" ,.-:")
+    return idx, (feedback or None)
+
+
+def send_gate1_confirm(s):
+    """Re-render the single picked-and-revised angle awaiting a final 'ok'
+    (stage await_confirm). Shared by the reply handlers and /retry."""
+    angle = s["candidates"][s["picked_index"]]
+    tg_send(f"Revised #{s['picked_index']+1}:\n{angle['headline']}\n"
+            f"{angle.get('genre')} · {angle.get('treatment')} · {angle.get('format')}\n"
+            f"why: {angle.get('why_now','')[:80]}\n\nReply 'ok' to build, or more changes.")
 
 
 def send_gate2(item):

@@ -12,18 +12,19 @@ import time
 import functions_framework
 import config
 from src import state, sheets
-from src.notify import tg_send, send_gate1, send_gate2
+from src.notify import tg_send, send_gate1, send_gate2, send_gate1_set, send_gate1_confirm
 from src.gh_trigger import trigger
-from src.telegram_bot import interpret_reply, handle_reply, pending_item
+from src.telegram_bot import (interpret_reply, handle_reply, pending_item,
+                              handle_set_reply, handle_confirm_reply)
 
 SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token"
 
 NEW_CMDS = ("/new", "/propose")
 
-# every stage that counts as "in flight" (i.e. not finished), furthest-along first
-# so a stuck/advanced item is found before an earlier one.
-NONTERMINAL = ("approved", "drafted", "drafted_notified", "revising",
-               "topic_approved", "proposed_notified", "proposed")
+# every stage that counts as "in flight" (i.e. not finished), furthest-along
+# first so a stuck/advanced item is found before an earlier one. Shared with
+# job1_propose.py's in-flight lock — see state.INFLIGHT_STAGES.
+NONTERMINAL = state.INFLIGHT_STAGES
 
 
 def _live():
@@ -111,6 +112,10 @@ def telegram_webhook(request):
                 send_gate1(it)     # nothing failed — just re-show the gate
             elif it["stage"] in ("drafted", "drafted_notified"):
                 send_gate2(it)
+            elif it["stage"] == "proposed_set":
+                send_gate1_set(it)
+            elif it["stage"] == "await_confirm":
+                send_gate1_confirm(it)
             else:
                 tg_send(f"Item is in '{it['stage']}' — nothing to retry.")
             return ("", 200)
@@ -120,9 +125,9 @@ def telegram_webhook(request):
             it = current_item()
             if not it:
                 tg_send("Nothing in flight to restart.")
-            elif it["stage"] in ("proposed", "proposed_notified"):
-                tg_send("This topic hasn't been drafted yet — reply 'ok' to draft it, "
-                        "send feedback to revise, or /new for a different topic.")
+            elif it["stage"] in ("proposed", "proposed_notified", "proposed_set", "await_confirm"):
+                tg_send("You haven't picked a topic yet — reply with a number to pick one, "
+                        "send feedback to revise, or /new for a different set.")
             else:
                 state.set_stage(it["id"], "topic_approved", feedback_log=[], deck=None)
                 trigger("job2", item_id=it["id"])
@@ -130,6 +135,19 @@ def telegram_webhook(request):
             return ("", 200)
 
         # ---------------- NORMAL GATE FLOW ----------------
+
+        # Batch-of-3 sets take priority — checked before the single-item gates.
+        pending_set = state.pending_set_or_confirm()
+        if pending_set:
+            if cmd in ("resend", "?"):
+                (send_gate1_confirm if pending_set["stage"] == "await_confirm"
+                 else send_gate1_set)(pending_set)
+                return ("", 200)
+            if pending_set["stage"] == "proposed_set":
+                handle_set_reply(pending_set, text, live=_live())
+            else:
+                handle_confirm_reply(pending_set, text)
+            return ("", 200)
 
         item = pending_item()               # the single item waiting at a gate
         if not item:

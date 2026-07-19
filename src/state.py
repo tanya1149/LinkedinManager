@@ -3,8 +3,20 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src import sheets
 
-VALID = {"proposed", "proposed_notified", "topic_approved", "revising", "drafted", 
-         "drafted_notified", "approved", "published", "rejected"}
+VALID = {"proposed", "proposed_notified", "topic_approved", "revising", "drafted",
+         "drafted_notified", "approved", "published", "rejected",
+         "proposed_set", "await_confirm"}
+
+# Every stage that means "something is in flight" — a set or an item that
+# hasn't reached a terminal stage (published/rejected). Ordered furthest-along
+# first, so a caller scanning for THE one active record hits the most-advanced
+# one first. proposed_set/await_confirm sit at the tail: nothing's been picked
+# yet, so they're earlier in the pipeline than even a plain 'proposed' item.
+# Shared by main.py (command routing) and job1_propose.py (the in-flight lock)
+# so the two can't silently drift apart.
+INFLIGHT_STAGES = ("approved", "drafted", "drafted_notified", "revising",
+                    "topic_approved", "proposed_notified", "proposed",
+                    "await_confirm", "proposed_set")
 
 def create(angle):
     item = {"id": uuid.uuid4().hex[:12], "stage": "proposed",
@@ -37,6 +49,25 @@ def add_feedback(item_id, text):
     item = load(item_id)
     item["feedback_log"].append({"t": time.time(), "text": text})
     return save(item)
+
+def save_raw(obj):
+    """Save any record (set or item) by id."""
+    obj["updated"] = time.time()
+    sheets.state_put(obj)
+    return obj
+
+def load_raw(item_id):
+    return sheets.state_get(item_id)
+
+def pending_set_or_confirm():
+    """The single set-shaped record waiting at Gate 1, if any. await_confirm
+    (a pick's been made, just needs 'ok') takes priority over a bare
+    proposed_set (nothing picked yet) — mirrors INFLIGHT_STAGES ordering."""
+    for st in ("await_confirm", "proposed_set"):
+        items = list_by_stage(st)
+        if items:
+            return items[0]
+    return None
 
 if __name__ == "__main__":
     print("Testing Sheets State integration...")

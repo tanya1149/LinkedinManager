@@ -54,6 +54,13 @@ def update_backlog_status(idea_text, new_status="done"):
 def get_learnings():
     return _book().worksheet("Learnings").acell("A1").value or ""
 
+#Reader for sources
+def get_sources(enabled_only=True):
+    rows = _book().worksheet("Sources").get_all_records()
+    if enabled_only:
+        rows = [r for r in rows if str(r.get("enabled","")).strip().lower() in ("yes","y","true","1")]
+    return rows
+
 # ---- writes ----
 def append_published(entry):
     ws = _book().worksheet("Published")
