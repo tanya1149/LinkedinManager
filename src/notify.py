@@ -32,6 +32,20 @@ def tg_photo(path):
 
 
 # ---- gate messages (now called by the JOBS, not the bot loop) ----
+def send_gate1(item):
+    """Single-angle Gate 1 — the legacy path for a bare 'proposed'/'proposed_notified'
+    item (job1 now proposes a batch of 3 via send_gate1_set instead, but /retry and
+    the resend escape hatch still need this for any item created outside that flow,
+    e.g. state.create() called directly)."""
+    a = item["angle"]
+    tg_send(f"📋 GATE 1 — Topic Approval  (#{item['id']})\n\n"
+            f"{a.get('headline','')}\n"
+            f"{a.get('genre')} · {a.get('treatment')} · {a.get('format')}\n"
+            f"why: {a.get('why_now','')}\n"
+            f"data: {a.get('data_hook','')}\n\n"
+            "Reply: 'ok' to approve, 'no' to reject, or type changes to revise.")
+
+
 def send_gate1_set(s):
     lines = [f"📋 GATE 1 — Pick a topic  (set #{s['id']})\n"]
     for i, a in enumerate(s["candidates"], 1):
