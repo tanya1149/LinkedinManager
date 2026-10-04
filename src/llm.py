@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-MODEL = "llama-3.3-70b-versatile"
+MODEL = config.get("GROQ_MODEL", "openai/gpt-oss-120b")
 
 def chat_json(system, user, temperature=0.7):
     key = config.get("LLM_API_KEY")
