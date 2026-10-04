@@ -2,7 +2,7 @@ import requests, urllib.parse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
-VERSION = "202507"  # LinkedIn-Version header, YYYYMM. Bump if you get a version error.
+VERSION = "202610"  # Bumped to current active LinkedIn API version
 
 def _headers(json_body=True):
     h = {
