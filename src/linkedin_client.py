@@ -1,14 +1,17 @@
-import requests, urllib.parse, os, sys
+import requests, urllib.parse, os, sys, datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
-VERSION = "202609"  # Bumped to current active LinkedIn API version
+# Automatically set the LinkedIn API version to the previous month (YYYYMM)
+_today = datetime.date.today()
+_last_month = _today.replace(day=1) - datetime.timedelta(days=1)
+VERSION = _last_month.strftime("%Y%m")
 
 def _headers(json_body=True):
     h = {
         "Authorization": f"Bearer {config.get('LINKEDIN_ACCESS_TOKEN')}",
         "X-Restli-Protocol-Version": "2.0.0",
-        "LinkedIn-Version": VERSION,
+        "Linkedin-Version": VERSION,  # Exact case required by LinkedIn gateway
     }
     if json_body:
         h["Content-Type"] = "application/json"
