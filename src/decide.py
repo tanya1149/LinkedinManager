@@ -5,6 +5,19 @@ from src.llm import chat_json
 import difflib, json as _json
 from src import style
 
+from src import sheets
+
+# 1. Pull recently published items to build a strict exclusion list
+published_rows = sheets.get_published() # or your equivalent sheet function for published items
+recent_titles = [row.get("title") or row.get("headline") or row.get("topic") for row in published_rows[-15:]] # look at the last 15 published posts
+
+exclusion_block = ""
+if recent_titles:
+    exclusion_block = f"""
+    CRITICAL EXCLUSION LIST:
+    The following topics/headlines have ALREADY been published recently. You are strictly FORBIDDEN from proposing any angles, themes, or headlines related to them:
+    - """ + "\n    - ".join([t for t in recent_titles if t])
+
 RULES = f"""You are Tanya's content strategist. Take ANY genuinely trending news/topic and
 look at it through a senior strategist's lens — explain the "why" behind the move, what it
 signals, how it shifts the board. Not generic career platitudes; sharp business analysis.
@@ -17,7 +30,8 @@ Rules:
 - genre: one of {get_genres()}
 - treatment: one of {get_treatments()} (the editorial approach)
 - format: text | stat-card | chart | carousel (the output medium; not everything is a carousel)
-- theme_signature: 6-8 words capturing the CORE CLAIM (used for dedup)."""
+- theme_signature: 6-8 words capturing the CORE CLAIM (used for dedup).
+- {exclusion_block}"""
 
 def build_prompt(trends, recent_themes, learnings, backlog, n=3):
     trend_block = "\n".join(f"- {t['title']} [{t['source']}]" for t in trends[:25])
