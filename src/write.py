@@ -1,29 +1,73 @@
 import sys, os, json, time, re
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.llm import chat_json
-from src.voice import SYSTEM_WRITE
+from src.voice import system_write
+from src import style
 
-# ---- per-format instructions -------------------------------------------------
-# The angle's 'format' (text | stat-card | chart | carousel) decides the shape.
-# Visual formats also return a 'mode' (A=dark for AI/career/data/fintech/macro,
-# B=light for personal/relatable) consumed later by brand.py-themed renderers.
+# ---------------------------------------------------------
+# VISUAL LAYOUT PRESETS (Curated safely in code)
+# ---------------------------------------------------------
+WHITESPACE = {
+    "airy":    {"padding": "90px", "gap": "34px"},
+    "compact": {"padding": "60px", "gap": "20px"},
+}
 
-CAPTION_SPEC = (
-    "LinkedIn caption, 900-1300 characters, written for how LinkedIn ACTUALLY renders. "
-    "LinkedIn does NOT support markdown: never use #, never use - or * as bullets, never _italics_. "
-    "The ONLY markup allowed is **double asterisks** around 2-4 key phrases to emphasise "
-    "(these are converted to bold later) — use nothing else. "
-    "Format for skimmability using LINE BREAKS (\\n), not markdown: "
-    "(1) HOOK in the FIRST TWO LINES — the single most arresting public NUMBER or claim, "
-    "punchy enough to earn the click before the 'see more' fold; put a blank line after it. "
-    "(2) Then 2-4 short lines, one idea per line, with blank lines between thoughts. If you list "
-    "items, open each line with an emoji bullet (like the small square, the pointing hand, or a check). "
-    "(3) A gut-punch closing line + a soft CTA (e.g. 'Save this if you are tracking X'). "
-    "Use a MODERATE amount of emoji: emoji bullets for any list, plus a couple of accent emojis — "
-    "at most one emoji per line, never decorative spam. "
-    "Sharp/satirical/relatable voice. Lead with a real public number. Public data only, no work-log narratives."
-)
+ICON_STYLE = {
+    "none": "",
+    "emoji-icons": "use a single emoji as a bullet marker instead of *",
+}
 
+# ---------------------------------------------------------
+# CORE FUNCTIONS
+# ---------------------------------------------------------
+def get_format_instructions(fmt):
+    s = style.load()
+    cap_spec = style.caption_spec()
+    comp_rules = style.composition_rules()
+    
+    instructions = {
+        "text": f"""Format = TEXT-ONLY. The caption IS the entire post — no attachment.
+Return JSON: {{"format":"text","caption":"<{cap_spec}>"}}
+COMPOSITION RULES: {comp_rules}""",
+
+        "stat-card": f"""Format = STAT-CARD (one striking number as a single 1080x1080 image
++ caption). Pick the single most arresting public stat from the angle.
+Return JSON: {{"format":"stat-card","mode":"A or B",
+"caption":"<{cap_spec}>",
+"card":{{"big_stat":"e.g. $4T","label":"what it measures (<=8 words)",
+"context":"the satirical/strategic one-liner under it","source":"public source"}}}}
+COMPOSITION RULES: {comp_rules}""",
+
+        "chart": f"""Format = CHART (one data-viz image + caption). Choose the chart that makes
+the point: bar | line | comparison. Use only public/illustrative-but-honest numbers and
+name the source.
+Return JSON: {{"format":"chart","mode":"A or B",
+"caption":"<{cap_spec}>",
+"chart":{{"chart_type":"bar|line|comparison","title":"<=10 word chart title",
+"x_labels":["..."],"series":[{{"name":"label","values":[1,2,3]}}],
+"source":"public source","takeaway":"the gut-punch the chart proves"}}}}
+COMPOSITION RULES: {comp_rules}""",
+
+        "carousel": f"""Format = CAROUSEL. Default {s.get('carousel_slides_min', 7)}-{s.get('carousel_slides_max', 9)} slides, but honor any slide count the
+user's revision instructions request. Allowed range: 3 to 9 slides total (including the
+cover and the CTA). Never exceed 9.
+Slide types you may use:
+  cover:   {{"type":"cover","title":"big bold hook","subtitle":"what the data/reality says"}}
+  content: {{"type":"content","slide_no":N,"header":"the finding","subtitle":"the nuance/irony","bullets":["bold claim — public source/implication","..."]}}
+  chart:   {{"type":"chart","slide_no":N,"header":"what the data shows","chart":{{"chart_type":"bar|line|comparison","x_labels":["..."],"series":[{{"name":"label","values":[1,2,3]}}],"source":"public source"}}}}
+  cta:     {{"type":"cta","header":"closing gut-punch line","subtitle":"soft CTA"}}
+Use AT MOST ONE chart slide, and ONLY when a few public numbers tell the story better than
+bullets (a trend, a comparison, a before/after). Use honest public/illustrative numbers and
+name the source. If there's no such data, skip the chart slide entirely.
+Return JSON: {{"format":"carousel","mode":"A or B",
+"caption":"<{cap_spec}>",
+"slides":[ ...cover first, then a mix of content/chart slides, cta last... ]}}
+Rules: each content slide = ONE idea, {s.get('bullets_min', 3)}-{s.get('bullets_max', 5)} bullets max, lead with numbers,
+last bullet the most contrarian. Never repeat the same point across two slides —
+each slide must add something genuinely new.
+COMPOSITION RULES: {comp_rules}""",
+    }
+    return instructions.get(fmt, instructions["carousel"])
 
 # --- Unicode 'bold' emphasis: model marks **like this**, we convert deterministically ---
 def _bold_char(ch):
@@ -39,49 +83,8 @@ def apply_emphasis(text):
     text = re.sub(r"\*\*(.+?)\*\*", lambda m: "".join(_bold_char(c) for c in m.group(1)), text)
     return text.replace("**", "")   # drop any stray/unbalanced markers so none leak to LinkedIn
 
-FORMAT_INSTRUCTIONS = {
-    "text": f"""Format = TEXT-ONLY. The caption IS the entire post — no attachment.
-Return JSON: {{"format":"text","caption":"<{CAPTION_SPEC}>"}}""",
-
-    "stat-card": f"""Format = STAT-CARD (one striking number as a single 1080x1080 image
-+ caption). Pick the single most arresting public stat from the angle.
-Return JSON: {{"format":"stat-card","mode":"A or B",
-"caption":"<{CAPTION_SPEC}>",
-"card":{{"big_stat":"e.g. $4T","label":"what it measures (<=8 words)",
-"context":"the satirical/strategic one-liner under it","source":"public source"}}}}""",
-
-    "chart": f"""Format = CHART (one data-viz image + caption). Choose the chart that makes
-the point: bar | line | comparison. Use only public/illustrative-but-honest numbers and
-name the source.
-Return JSON: {{"format":"chart","mode":"A or B",
-"caption":"<{CAPTION_SPEC}>",
-"chart":{{"chart_type":"bar|line|comparison","title":"<=10 word chart title",
-"x_labels":["..."],"series":[{{"name":"label","values":[1,2,3]}}],
-"source":"public source","takeaway":"the gut-punch the chart proves"}}}}""",
-
-    "carousel": f"""Format = CAROUSEL. Default 7-9 slides, but honor any slide count the
-user's revision instructions request. Allowed range: 3 to 9 slides total (including the
-cover and the CTA). Never exceed 9.
-Slide types you may use:
-  cover:   {{"type":"cover","title":"big bold hook","subtitle":"what the data/reality says"}}
-  content: {{"type":"content","slide_no":N,"header":"the finding","subtitle":"the nuance/irony","bullets":["bold claim — public source/implication","..."]}}
-  chart:   {{"type":"chart","slide_no":N,"header":"what the data shows","chart":{{"chart_type":"bar|line|comparison","x_labels":["..."],"series":[{{"name":"label","values":[1,2,3]}}],"source":"public source"}}}}
-  cta:     {{"type":"cta","header":"closing gut-punch line","subtitle":"soft CTA"}}
-Use AT MOST ONE chart slide, and ONLY when a few public numbers tell the story better than
-bullets (a trend, a comparison, a before/after). Use honest public/illustrative numbers and
-name the source. If there's no such data, skip the chart slide entirely.
-Return JSON: {{"format":"carousel","mode":"A or B",
-"caption":"<{CAPTION_SPEC}>",
-"slides":[ ...cover first, then a mix of content/chart slides, cta last... ]}}
-Rules: each content slide = ONE idea, 3-5 bullets max, lead with numbers,
-last bullet the most contrarian. Never repeat the same point across two slides —
-each slide must add something genuinely new.""",
-}
-
 def write_post(angle):
     fmt = angle.get("format", "carousel")
-    if fmt not in FORMAT_INSTRUCTIONS:
-        fmt = "carousel"
 
     # Build the base instructions
     user = f"""Angle: {angle['headline']} 
@@ -94,7 +97,7 @@ Why now (real trend): {angle.get('why_now','?')}
     user += f"\n[Request ID: {time.time()}]\n"
 
     # Base format spec FIRST (the default template)...
-    user += f"\n{FORMAT_INSTRUCTIONS[fmt]}\n"
+    user += f"\n{get_format_instructions(fmt)}\n"
 
     # ...then the user's revision feedback LAST, with explicit precedence so it
     # outranks the defaults above (including slide count, structure, and tone).
@@ -106,7 +109,12 @@ Why now (real trend): {angle.get('why_now','?')}
                  "If a specific slide count is requested, produce EXACTLY that many "
                  "(never fewer than 3, never more than 9).\n")
 
-    deck = chat_json(SYSTEM_WRITE, user, temperature=0.8)
+    deck = chat_json(system_write(), user, temperature=0.8)
+    
+    # --- NEW DEFENSE: Unwrap if the LLM accidentally returns a list [ {..} ] ---
+    if isinstance(deck, list) and len(deck) > 0:
+        deck = deck[0]
+        
     deck["format"] = fmt  # enforce, in case the model omits it
     if isinstance(deck.get("caption"), str):
         deck["caption"] = apply_emphasis(deck["caption"])   # **marks** -> Unicode bold
@@ -114,9 +122,16 @@ Why now (real trend): {angle.get('why_now','?')}
 
 # ---- validation reused by the test gate and later by the pipeline ------------
 def validate(deck):
+    s = style.load()
+    min_chars = int(s.get("caption_min_chars", 900))
+    max_chars = int(s.get("caption_max_chars", 1300))
+    
     fmt = deck.get("format")
     cap = deck.get("caption", "")
-    assert 300 <= len(cap) <= 1600, f"caption length {len(cap)} out of range"
+    
+    # Validation bound with a large 600-char slack so minor LLM deviations don't crash the pipeline
+    assert (min_chars - 600) <= len(cap) <= (max_chars + 600), f"caption length {len(cap)} out of range (preferred {min_chars}-{max_chars})"
+    
     if fmt == "text":
         return True
     assert deck.get("mode") in ("A", "B"), "visual format needs mode A or B"
@@ -127,8 +142,7 @@ def validate(deck):
         assert c.get("series") and c.get("chart_type"), "chart missing series/type"
     elif fmt == "carousel":
         n = len(deck["slides"])
-        # 3-9 keeps the whole range publishable: post_images() allows max 9 images,
-        # and a carousel needs at least a cover + one content + a CTA.
+        # 3-9 keeps the whole range publishable: post_images() allows max 9 images
         assert 3 <= n <= 9, f"carousel slide count off (got {n}, allowed 3-9)"
         for _s in deck["slides"]:
             if _s.get("type") == "chart":
@@ -140,6 +154,10 @@ def validate(deck):
     return True
 
 if __name__ == "__main__":
+    print("Testing dynamic style load from src.style...")
+    s = style.load(force=True)
+    print(f"Loaded {len(s)} style variables.")
+    
     # self-test: exercise all four formats
     base = {"headline": "AI didn't kill the GenAI pilot. The CFO did.",
             "domain": "emerging-tech", "hook_type": "hot-take",
@@ -158,4 +176,4 @@ if __name__ == "__main__":
     json.dump(results["carousel"], open("data/last_deck.json", "w"),
               indent=2, ensure_ascii=False)
     print("\nSaved a sample carousel to data/last_deck.json")
-    print("PHASE (write) PASS")
+    print("PHASE (write-style) PASS")

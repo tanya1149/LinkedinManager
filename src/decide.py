@@ -1,11 +1,9 @@
-from src.voice import SYSTEM_DECIDE
+from src.voice import system_decide, get_genres, get_treatments
 from src import sheets, ledger
 from src.trends import get_trends
 from src.llm import chat_json
 import difflib, json as _json
-
-GENRES = ["growth", "business", "finance", "startups", "AI", "VC", "career", "fintech-product"]
-TREATMENTS = ["exploratory", "teardown", "comparison", "contrarian", "prediction", "framework"]
+from src import style
 
 RULES = f"""You are Tanya's content strategist. Take ANY genuinely trending news/topic and
 look at it through a senior strategist's lens — explain the "why" behind the move, what it
@@ -16,8 +14,8 @@ Rules:
 - PRIORITIZE backlog ideas that fit a current trend; fill the rest from trends.
 - Optimize for ENGAGEMENT RATE: contrarian/relatable angles that spark strategic debate + saves.
 - Spread the 3 angles across DIFFERENT genres and DIFFERENT treatments — variety is the point.
-- genre: one of {GENRES}
-- treatment: one of {TREATMENTS} (the editorial approach)
+- genre: one of {get_genres()}
+- treatment: one of {get_treatments()} (the editorial approach)
 - format: text | stat-card | chart | carousel (the output medium; not everything is a carousel)
 - theme_signature: 6-8 words capturing the CORE CLAIM (used for dedup)."""
 
@@ -26,7 +24,7 @@ def build_prompt(trends, recent_themes, learnings, backlog, n=3):
     theme_block = "\n".join(f"- {t}" for t in recent_themes) or "(none yet)"
     backlog_block = "\n".join(
         f"- {b.get('idea','')} ({b.get('domain','')})" for b in backlog) or "(none)"
-    return f"""{RULES}
+    return f"""{RULES}{style.format_bias()}
 
 USER BACKLOG IDEAS (prioritize any that fit a trend):
 {backlog_block}
@@ -74,7 +72,7 @@ def decide(trends=None, recent_themes=None, last_genre=None,
     last_genre = last_genre if last_genre is not None else ledger.last_pillar()  # last genre
 
     # ask for extra so guards can cull and still leave n
-    raw = chat_json(SYSTEM_DECIDE, build_prompt(trends, recent_themes, learnings, backlog, n=n+3))
+    raw = chat_json(system_decide(), build_prompt(trends, recent_themes, learnings, backlog, n=n+3))
     angles = raw.get("angles", [])
     kept, dropped = [], []
     for a in angles:
@@ -92,4 +90,4 @@ Apply ALL of this feedback, in order (later notes refine earlier ones):
 Return a REVISED single angle, same JSON fields, satisfying every point.
 Fix any field overlap (why_now and data_hook must say DIFFERENT things).
 Return {{"angle": {{...}}}}."""
-    return chat_json(SYSTEM_DECIDE, user).get("angle", angle)
+    return chat_json(system_decide(), user).get("angle", angle)

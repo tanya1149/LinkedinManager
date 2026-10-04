@@ -146,6 +146,21 @@ def drive_download(file_id, dest_path):
     buf.close()
     return dest_path
 
+def get_brand():
+    rows = _book().worksheet("Brand").get_all_records()
+    return {str(r.get("key","")).strip().lower(): str(r.get("value",""))
+            for r in rows if r.get("key")}
+
+def get_design():
+    rows = _book().worksheet("Design").get_all_records()
+    return {str(r.get("key","")).strip().lower(): str(r.get("value",""))
+            for r in rows if r.get("key")}
+
+def get_style():
+    rows = _book().worksheet("Style").get_all_records()
+    return {str(r.get("key","")).strip().lower(): str(r.get("value",""))
+            for r in rows if r.get("key")}
+
 if __name__ == "__main__":
     pub, back = get_published(), get_backlog()
     print(f"Published rows: {len(pub)} | Open backlog ideas: {len(back)}")
