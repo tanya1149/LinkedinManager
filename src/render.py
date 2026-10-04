@@ -2,17 +2,18 @@ import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from playwright.sync_api import sync_playwright
 
-from src.brand import MODES, GOOGLE_FONTS_URL
+from src.brand import get_modes, get_signature, GOOGLE_FONTS_URL
 
 def slide_html(s, c, mode="A", idx=0, outdir="data/output"):
+    signature = get_signature()
     if s["type"] == "cover":
         inner = f"""<div class="hdr"><div class="band">{s['title']}</div></div>
         <div class="sub big">{s.get('subtitle','')}</div>
-        <div class="sig">— Tanya Gupta</div>"""
+        <div class="sig">{signature}</div>"""
     elif s["type"] == "cta":
         inner = f"""<div class="hdr"><div class="band">{s['header']}</div></div>
         <div class="sub big">{s.get('subtitle','')}</div>
-        <div class="sig">— Tanya Gupta</div>"""
+        <div class="sig">{signature}</div>"""
     elif s["type"] == "chart":
         import base64
         from src.charts import render_chart
@@ -30,7 +31,7 @@ def slide_html(s, c, mode="A", idx=0, outdir="data/output"):
 
 def build_page(deck, outdir="data/output"):
     mode = deck.get("mode", "A")
-    c = MODES[mode]
+    c = get_modes()[mode]
     slides = "".join(slide_html(s, c, mode, i, outdir) for i, s in enumerate(deck["slides"]))
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
 <link href="{GOOGLE_FONTS_URL}" rel="stylesheet">

@@ -4,7 +4,7 @@ import matplotlib
 matplotlib.use("Agg")  # headless — works on GitHub Actions / VM with no display
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
-from src.brand import MODES, series_palette, FONTS, MPL_HEADING_FALLBACK, MPL_MONO_FALLBACK, SIGNATURE
+from src.brand import get_modes, series_palette, get_fonts, MPL_HEADING_FALLBACK, MPL_MONO_FALLBACK, get_signature
 
 # Use brand fonts if installed on the machine; else fall back cleanly (colors still exact).
 def _font(preferred):
@@ -28,7 +28,7 @@ def _style_axes(ax, c):
 
 def render_chart(spec, mode="A", outpath="data/output/chart.png"):
     os.makedirs(os.path.dirname(outpath), exist_ok=True)
-    c = MODES[mode]
+    c = get_modes()[mode]
     palette = series_palette(mode)
     fig, ax = plt.subplots(figsize=(12, 6.75), dpi=100)  # 1200x675 landscape
     fig.patch.set_facecolor(c["bg"])
@@ -63,14 +63,14 @@ def render_chart(spec, mode="A", outpath="data/output/chart.png"):
              fontsize=18, fontfamily=HEAD, fontweight="bold")
     fig.text(0.88, 0.02, f"Source: {spec.get('source','')}", color=c["muted"],
              fontsize=13, ha="right", fontfamily=MONO)
-    fig.text(0.88, 0.95, SIGNATURE, color=c["accent"], fontsize=16, ha="right")
+    fig.text(0.88, 0.95, get_signature(), color=c["accent"], fontsize=16, ha="right")
     fig.subplots_adjust(left=0.10, right=0.95, top=0.86, bottom=0.12)
     fig.savefig(outpath, facecolor=c["bg"]); plt.close(fig)
     return outpath
 
 def render_stat_card(card, mode="A", outpath="data/output/stat_card.png"):
     os.makedirs(os.path.dirname(outpath), exist_ok=True)
-    c = MODES[mode]
+    c = get_modes()[mode]
     fig = plt.figure(figsize=(10.8, 10.8), dpi=100)  # 1080x1080 square
     fig.patch.set_facecolor(c["bg"])
     fig.text(0.5, 0.60, card.get("big_stat", ""), color=c["accent"], fontsize=150,
@@ -81,7 +81,7 @@ def render_stat_card(card, mode="A", outpath="data/output/stat_card.png"):
              ha="center", va="center", wrap=True)
     fig.text(0.5, 0.08, f"Source: {card.get('source','')}", color=c["muted"],
              fontsize=15, ha="center", fontfamily=MONO)
-    fig.text(0.85, 0.05, SIGNATURE, color=c["accent"], fontsize=18, ha="right")
+    fig.text(0.85, 0.05, get_signature(), color=c["accent"], fontsize=18, ha="right")
     fig.savefig(outpath, facecolor=c["bg"]); plt.close(fig)
     return outpath
 
