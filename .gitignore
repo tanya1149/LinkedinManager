@@ -4,3 +4,7 @@ __pycache__/
 logs/
 data/
 *.pyc
+_backup_*/
+Claude/
+Claude outputs/
+.DS_Store

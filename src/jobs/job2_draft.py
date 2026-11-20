@@ -6,6 +6,7 @@ from src.charts import render_visual
 from src import state
 from src import blobstore
 from src.notify import send_gate2, tg_send
+from src import research
 
 def run(item_id):
     try:
@@ -21,8 +22,28 @@ def run(item_id):
         if fb:
             angle["extra_direction"] = fb
                 
-        deck = write_post(angle)
+        # multi-source research: verified facts the writer is allowed to use
+        try:
+            angle["research"] = research.research(angle)
+        except Exception as ex:
+            print(f"  WARN research failed, writing without a fact sheet: {ex}")
+            angle["research"] = {"facts": [], "sources": []}
+
+        wrapper = write_post(angle)
+        if wrapper.get("status") == "clarify":
+            # the writer needs direction before drafting: ask on Telegram and stop here
+            tg_send(f"✍️ Before I draft #{item_id}:\n{wrapper.get('message', '')}")
+            return item
+        deck = wrapper.get("post", wrapper)
         validate(deck)
+        unchecked = research.audit_numbers(deck, angle["research"])
+        if unchecked:
+            deck.setdefault("_quality_notes", []).append(
+                "numbers not found in the verified fact sheet, please check: " + ", ".join(unchecked[:8]))
+        deck["fact_summary"] = [f"{f['claim']} ({f['status']}; " + ", ".join(x["publisher"] for x in f["sources"]) + ")"
+                                for f in angle["research"].get("facts", [])[:8]]
+        if deck.get("_quality_notes"):
+            tg_send(f"ℹ️ #{item_id} quality fixes: " + "; ".join(deck["_quality_notes"]))
         paths = render_visual(deck)                    
         
         visual_ids = [blobstore.blob_upload(p, f"{item_id}_{i}.png") for i, p in enumerate(paths)]

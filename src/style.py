@@ -2,13 +2,13 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 DEFAULTS = {
-    "caption_min_chars": "900", "caption_max_chars": "1300", "hook_word_limit": "12",
-    "carousel_slides_min": "7", "carousel_slides_max": "9",
-    "bullets_min": "3", "bullets_max": "5",
+    "caption_min_chars": "800", "caption_max_chars": "1300", "hook_word_limit": "12",
+    "carousel_slides_min": "6", "carousel_slides_max": "8",
+    "bullets_min": "2", "bullets_max": "3",
     "closer_style": "gut-punch closer + soft CTA",
     "cta_example": "Save this if you're tracking X",
     "emoji_usage": "sparse — 0 to 2 per post, never in headlines",
-    "text_density": "punchy — short sentences, frequent line breaks",
+    "text_density": "minimal — key points on separate lines, no paragraphs over 2 lines",
     "stat_min_per_post": "2",
     "hashtag_count": "0-2", "hashtag_placement": "end of caption only",
     "chart_placement": "early — key stat/chart by slide 2-3, never last",

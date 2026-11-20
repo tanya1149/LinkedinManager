@@ -1,64 +1,139 @@
-import sys, os, json
+import sys, os, json, html as _html
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from playwright.sync_api import sync_playwright
 
 from src.brand import get_modes, get_signature, GOOGLE_FONTS_URL
 
-def slide_html(s, c, mode="A", idx=0, outdir="data/output"):
-    signature = get_signature()
-    if s["type"] == "cover":
-        inner = f"""<div class="hdr"><div class="band">{s['title']}</div></div>
-        <div class="sub big">{s.get('subtitle','')}</div>
-        <div class="sig">{signature}</div>"""
-    elif s["type"] == "cta":
-        inner = f"""<div class="hdr"><div class="band">{s['header']}</div></div>
-        <div class="sub big">{s.get('subtitle','')}</div>
-        <div class="sig">{signature}</div>"""
-    elif s["type"] == "chart":
+MAX_BULLETS = 3          # hard cap per slide, whatever the model returns
+MAX_BULLET_WORDS = 14    # longer bullets get trimmed with an ellipsis
+
+
+def _e(text):
+    """HTML-escape model text so stray < & > can't break the layout."""
+    return _html.escape(str(text or ""))
+
+
+def _short(text, max_words=MAX_BULLET_WORDS):
+    words = str(text or "").split()
+    return " ".join(words[:max_words]) + ("…" if len(words) > max_words else "")
+
+
+def _bullet_html(b):
+    """Bullets may be plain strings or {"point": "...", "detail": "..."}.
+    'point' renders bold, 'detail' renders as a short muted line under it."""
+    if isinstance(b, dict):
+        point, detail = b.get("point", ""), b.get("detail", "")
+    else:
+        # legacy "Claim — detail" strings: split on the first dash
+        parts = str(b).split(" — ", 1) if " — " in str(b) else str(b).split(" - ", 1)
+        point, detail = (parts[0], parts[1]) if len(parts) == 2 else (str(b), "")
+    out = f'<div class="pt">{_e(_short(point, 9))}</div>'
+    if detail:
+        out += f'<div class="dt">{_e(_short(detail, 12))}</div>'
+    return f"<li>{out}</li>"
+
+
+def _footer(s, signature, idx, total):
+    src = s.get("source") or (s.get("chart") or {}).get("source") or ""
+    src_html = f'<div class="src">Source: {_e(src)}</div>' if src else '<div class="src"></div>'
+    return (f'<div class="foot">{src_html}'
+            f'<div class="pg">{idx + 1}/{total}</div></div>')
+
+
+def slide_html(s, c, mode="A", idx=0, outdir="data/output", total=1):
+    signature = _e(get_signature())
+    t = s.get("type", "content")
+    if t == "cover":
+        inner = f"""<div class="kicker">{_e(s.get('kicker', ''))}</div>
+        <div class="cover-title">{_e(s.get('title', ''))}</div>
+        <div class="cover-sub">{_e(s.get('subtitle', ''))}</div>
+        <div class="row"><div class="sig">{signature}</div><div class="swipe">Swipe →</div></div>"""
+        return f'<div class="slide cover">{inner}</div>'
+
+    if t == "cta":
+        inner = f"""<div class="cover-title small">{_e(s.get('header', ''))}</div>
+        <div class="cover-sub">{_e(s.get('subtitle', ''))}</div>
+        <div class="row"><div class="sig">{signature}</div></div>"""
+        return f'<div class="slide cover">{inner}</div>'
+
+    if t == "chart":
         import base64
         from src.charts import render_chart
-        _png = render_chart(s.get("chart", {}), mode, f"{outdir}/_chartslide_{idx}.png")
+        _png = render_chart(s.get("chart", {}), mode, f"{outdir}/_chartslide_{idx}.png",
+                            size="slide", show_title=False)
         _b64 = base64.b64encode(open(_png, "rb").read()).decode("ascii")
-        inner = f"""<div class="num">{s.get('slide_no','')}</div>
-        <div class="hdr"><div class="band">{s.get('header','')}</div></div>
+        inner = f"""<div class="hdr">{_e(s.get('header', ''))}</div>
         <div class="chartwrap"><img class="chartimg" src="data:image/png;base64,{_b64}"/></div>"""
-    else:
-        bullets = "".join(f"<li>{b}</li>" for b in s.get("bullets", []))
-        inner = f"""<div class="num">{s.get('slide_no','')}</div>
-        <div class="hdr"><div class="band">{s.get('header','')}</div></div>
-        <div class="sub">{s.get('subtitle','')}</div><ul>{bullets}</ul>"""
-    return f'<div class="slide">{inner}</div>'
+        return f'<div class="slide chart">{inner}{_footer(s, signature, idx, total)}</div>'
+
+    # content slide: header + optional big stat + max 3 short bullets
+    stat = s.get("stat") or {}
+    stat_html = ""
+    if isinstance(stat, dict) and stat.get("value"):
+        cmp = stat.get("compare")
+        cmp_html = f'<div class="stat-cmp">vs {_e(cmp)}</div>' if cmp else ""
+        stat_html = (f'<div class="stat"><div class="stat-val">{_e(stat["value"])}</div>'
+                     f'<div class="stat-side"><div class="stat-lbl">{_e(stat.get("label", ""))}</div>'
+                     f'{cmp_html}</div></div>')
+    cap = 2 if stat_html else (5 if "framework" in str(s.get("header", "")).lower() else MAX_BULLETS)
+    bullets = s.get("bullets", [])[:cap]
+    bl = "".join(_bullet_html(b) for b in bullets)
+    sub = f'<div class="sub">{_e(s.get("subtitle", ""))}</div>' if s.get("subtitle") else ""
+    inner = f"""<div class="hdr">{_e(s.get('header', ''))}</div>{sub}
+        {stat_html}<ul>{bl}</ul>"""
+    return f'<div class="slide">{inner}{_footer(s, signature, idx, total)}</div>'
+
 
 def build_page(deck, outdir="data/output"):
     mode = deck.get("mode", "A")
     c = get_modes()[mode]
-    slides = "".join(slide_html(s, c, mode, i, outdir) for i, s in enumerate(deck["slides"]))
+    total = len(deck["slides"])
+    slides = "".join(slide_html(s, c, mode, i, outdir, total) for i, s in enumerate(deck["slides"]))
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
 <link href="{GOOGLE_FONTS_URL}" rel="stylesheet">
 <style>
- *{{margin:0;box-sizing:border-box}}
+ *{{margin:0;padding:0;box-sizing:border-box}}
  .slide{{width:1080px;height:1080px;background:{c['bg']};color:{c['text']};
-   background-image:radial-gradient({c['grid']} 1.5px,transparent 1.5px);background-size:40px 40px;
-   padding:90px;font-family:'Inter';position:relative;display:flex;flex-direction:column;justify-content:center;gap:34px}}
- .band{{display:inline-block;background:{c['accent']};color:#fff;font-family:'Space Grotesk';
-   font-weight:700;font-size:60px;line-height:1.1;padding:24px 34px;
-   clip-path:polygon(0 8%,3% 0,97% 4%,100% 0,99% 92%,96% 100%,2% 96%,0 100%)}}
- .big .band,.slide:first-child .band{{font-size:72px}}
- .sub{{font-size:40px;color:{c['sub']};font-weight:600;line-height:1.3}}
- .big{{font-size:48px;color:{c['text']}}}
- ul{{list-style:none;display:flex;flex-direction:column;gap:26px}}
- li{{font-size:36px;line-height:1.35;padding-left:40px;position:relative}}
- li:before{{content:'*';color:{c['accent']};position:absolute;left:0;font-size:44px;font-family:'Space Grotesk'}}
- .num{{position:absolute;top:60px;right:70px;font-family:'Space Grotesk';font-weight:700;
-   font-size:130px;color:{c['accent']};opacity:.25;transform:rotate(-5deg)}}
- .sig{{font-family:'Caveat';font-size:54px;color:{c['accent']};margin-top:20px}}
+   padding:96px 90px 120px;font-family:'Inter',sans-serif;position:relative;
+   display:flex;flex-direction:column;justify-content:center;gap:40px;overflow:hidden}}
+ .slide.chart{{justify-content:flex-start;gap:24px}}
+ .slide:before{{content:'';position:absolute;left:0;top:0;width:100%;height:10px;background:{c['accent']}}}
+ /* cover + cta */
+ .cover{{justify-content:center;gap:40px}}
+ .kicker{{font-size:26px;letter-spacing:.14em;text-transform:uppercase;color:{c['accent']};font-weight:600}}
+ .cover-title{{font-family:'Space Grotesk','Inter',sans-serif;font-weight:700;font-size:84px;line-height:1.05;letter-spacing:-.02em}}
+ .cover-title.small{{font-size:68px}}
+ .cover-sub{{font-size:36px;line-height:1.35;color:{c['sub']};max-width:860px}}
+ .row{{display:flex;justify-content:space-between;align-items:center;margin-top:30px}}
+ .sig{{font-family:'Caveat',cursive;font-size:50px;color:{c['accent']}}}
+ .swipe{{font-size:28px;font-weight:600;color:{c['text']};border:2px solid {c['muted']};border-radius:40px;padding:12px 30px}}
+ /* content */
+ .hdr{{font-family:'Space Grotesk','Inter',sans-serif;font-weight:700;font-size:62px;line-height:1.08;letter-spacing:-.015em;
+   border-left:10px solid {c['accent']};padding-left:28px}}
+ .sub{{font-size:32px;color:{c['sub']};line-height:1.35}}
+ .stat{{display:flex;align-items:center;gap:34px;background:{c['card']};border-radius:24px;padding:34px 40px}}
+ .stat-val{{font-family:'Space Grotesk','Inter',sans-serif;font-weight:700;font-size:110px;line-height:1;color:{c['accent']};white-space:nowrap}}
+ .stat-lbl{{font-size:32px;font-weight:600;line-height:1.25}}
+ .stat-cmp{{font-size:26px;color:{c['sub']};margin-top:10px}}
+ ul{{list-style:none;display:flex;flex-direction:column;gap:30px;margin-top:6px}}
+ li{{padding-left:44px;position:relative}}
+ li:before{{content:'';position:absolute;left:0;top:16px;width:18px;height:18px;border-radius:50%;background:{c['accent']}}}
+ .pt{{font-size:38px;font-weight:600;line-height:1.25}}
+ .dt{{font-size:28px;color:{c['sub']};line-height:1.35;margin-top:6px}}
+ /* footer */
+ .foot{{position:absolute;left:90px;right:90px;bottom:48px;display:flex;justify-content:space-between;align-items:flex-end;
+   font-size:20px;color:{c['muted']}}}
+ .src{{max-width:780px}}
+ .pg{{font-weight:600}}
  .chartwrap{{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;width:100%}}
- .chartimg{{max-width:100%;max-height:100%;object-fit:contain;border-radius:14px}}
+ .chartimg{{max-width:100%;max-height:100%;object-fit:contain}}
 </style></head><body>{slides}</body></html>"""
+
 
 def render(deck, outdir="data/output"):
     os.makedirs(outdir, exist_ok=True)
     html = build_page(deck, outdir)
+    os.makedirs("data", exist_ok=True)
     open("data/preview.html", "w").write(html)  # open this in a browser to eyeball
     paths = []
     with sync_playwright() as p:

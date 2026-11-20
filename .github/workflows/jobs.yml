@@ -30,6 +30,7 @@ jobs:
         with: {python-version: "3.14"}
       - run: pip install -r requirements.txt
       - run: playwright install --with-deps chromium
+      - run: sudo apt-get install -y fonts-inter   # brand font for charts (else DejaVu fallback)
       - name: run job
         run: |
           JOB="${{ inputs.job }}"; JOB="${JOB:-job1}"

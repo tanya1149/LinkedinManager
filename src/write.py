@@ -1,7 +1,8 @@
-import sys, os, json, time, re
+import sys, os, json, time, re, datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.llm import chat_json
 from src.voice import system_write
+from src.direction import for_writing
 from src import style
 
 # ---------------------------------------------------------
@@ -20,54 +21,245 @@ ICON_STYLE = {
 # ---------------------------------------------------------
 # CORE FUNCTIONS
 # ---------------------------------------------------------
+# Rules shared by every format. These fix the three big quality problems:
+# made-up numbers, numbers with no reference point, and walls of text.
+FACT_RULES = """FACT RULES (credibility comes first; one fake number ruins the post):
+1. Use ONLY numbers from the FACT SHEET below. They were pulled from real articles and
+   checked word for word. Do not add numbers from memory, and never round them into new ones
+   (you may convert '84%' into '4 in 5').
+2. Prefer facts marked VERIFIED (2+ publishers or an official source). For SINGLE-SOURCE
+   facts, name the publisher in the text ('per Mint').
+3. NEVER invent statistics, and NEVER use 'illustrative', 'estimated' or 'TBD' as a source.
+   If the fact sheet is thin, make the point with logic and named examples, not data.
+4. Every number needs a REFERENCE POINT so the reader knows if it is big or small:
+   vs last year, vs a competitor, vs an average, or vs something familiar.
+5. A chart or stat 'source' must be the publisher(s) or body listed for that fact."""
+
+TEXT_RULES = """WRITING RULES (key points, not essays):
+- Short and scannable. One idea per line. No sentence longer than 18 words.
+- Never write a paragraph longer than 2 lines on mobile.
+- Explain like a smart friend: plain words, no jargon unless explained.
+- Strong verbs, concrete nouns. Cut 'in today's world', 'game-changer', 'landscape',
+  'delve', 'unlock', 'leverage', 'it's not just X, it's Y'."""
+
+STORY_INTENT_GUIDE = """CHOOSE THE DATA VIEW FROM THE STORY (set 'story_intent'; the code draws the matching chart):
+- trend: how one thing changed over 3+ periods ('UPI doubled in two years') -> line
+- ranking: who is biggest/smallest among 4+ items ('Jio leads 5G') -> sorted horizontal bars
+- comparison: two or more things side by side across a few categories ('India vs US') -> grouped bars
+- before-after: several items at two points in time ('kirana lost share to quick commerce') -> slope chart
+- part-of-whole: shares of a total that add up to ~100% ('UPI is 84% of payments') -> 100% share bar
+- gap-vs-benchmark: one value against an average/target ('only 23% vs 45% norm') -> bars + benchmark line
+- ONE striking number with one comparison -> use a stat (stat-card / slide 'stat'), not a chart.
+Pick the view that makes the claim in the headline obvious in 2 seconds. If the facts don't
+fit any view (fewer than 3 data points), use a stat or plain text instead of a chart."""
+
+CAPTION_SHAPE = """CAPTION SHAPE (use exactly this structure, with blank lines between blocks):
+Line 1: the hook, max 12 words, must fit in the first 140 characters (the mobile 'see more' cut).
+  It must create tension or surprise. Never open with 'In today's...' or a question you answer at once.
+Line 2: one line of context (why this matters now).
+Then 3 to 5 key points, each on its own line starting with '→ ', each max 18 words,
+each with a number + its reference point where possible.
+Then one line: the 'so what' takeaway (your sharp opinion).
+Then one line: a SPECIFIC question that names the topic and invites experience
+  ('Which Indian bank do you think copies this first?'), never 'Thoughts?' or 'Agree?'.
+Then 0-2 niche hashtags. No links in the caption.
+Use **double asterisks** around at most 2 short phrases you want bold."""
+
+
+# ---------------------------------------------------------
+# PLAYBOOKS: 4 proven post formats. decide.py picks one per angle.
+# Built from 2026 format studies (Socialinsider, Buffer, van der Blom) and top-creator
+# teardowns: carousels win on saves + dwell time, text wins on comments when it takes a
+# clear position, single charts work when ONE picture tells the whole story.
+# ---------------------------------------------------------
+PLAYBOOKS = {
+    "data-story": {
+        "medium": "carousel",
+        "goal": "saves + dwell time",
+        "use_when": "there are 4+ real numbers that together explain a market move",
+        "structure": """PLAYBOOK = DATA STORY ('the numbers behind the headline'), 6-8 slides:
+1. cover: hook built on the most surprising number; kicker = the topic.
+2-4. one content slide per number: header = what the number means, stat = the number
+     with its 'compare', 2 bullets = why it happened / what it changes.
+5. ONE chart slide that shows the trend or gap (only with 3+ real data points).
+6. content slide 'What this means for you': 3 bullets, practical.
+7. cta: a line that lands harder than the hook + 'Save this' style CTA.""",
+    },
+    "framework": {
+        "medium": "carousel",
+        "goal": "saves + shares (reference material people come back to)",
+        "use_when": "the angle is a 'how to think about / how to decide / how to spot' idea",
+        "structure": """PLAYBOOK = FRAMEWORK ('N questions / N steps / N signals'), 5-8 slides:
+1. cover: the promise as a number + outcome ('5 questions VCs ask before a Series A');
+   kicker = who it's for.
+2..N+1. one step per slide: stat.value = the step number ('01','02'...),
+   stat.label = the step in max 8 words, bullets = 1-2 lines with a real example or number.
+N+2. summary slide: header 'The whole framework', bullets = every step in max 6 words
+     (this is the slide people screenshot; keep up to 5 bullets here).
+last. cta: 'Save this for your next ___' + a specific question.""",
+    },
+    "contrarian-take": {
+        "medium": "text",
+        "goal": "comments + debate",
+        "use_when": "there is a popular belief that the data or logic contradicts",
+        "structure": """PLAYBOOK = CONTRARIAN TAKE (text only):
+Hook: state the popular belief, then flip it ('Everyone says X. The numbers say Y.').
+Context line: the news that makes this timely.
+3-4 '→' receipts: each one real fact/number with its reference point.
+One line naming who loses and who wins if you're right.
+Close with a specific question that invites people to disagree with evidence.""",
+    },
+    "one-chart": {
+        "medium": "chart",
+        "goal": "dwell time + shares",
+        "use_when": "one comparison or trend tells the whole story at a glance",
+        "structure": """PLAYBOOK = ONE CHART (single image):
+The chart title IS the insight. Caption: hook, then '3 things this chart tells us:'
+as three '→' lines (what happened, why, what's next), then takeaway + specific question.""",
+    },
+}
+
+DEFAULT_PLAYBOOK = {"carousel": "data-story", "text": "contrarian-take", "chart": "one-chart"}
+
+
+def playbook_menu():
+    """Short description of each playbook, injected into decide.py's prompt."""
+    return "\n".join(f"- {k}: {v['medium']} · best for {v['goal']} · use when {v['use_when']}"
+                     for k, v in PLAYBOOKS.items())
+
+
+def resolve_playbook(angle):
+    """Returns (playbook_name or None, output medium). Playbook wins over 'format'."""
+    pb = (angle.get("playbook") or "").strip().lower()
+    fmt = (angle.get("format") or "").strip().lower()
+    if pb in PLAYBOOKS and (not fmt or fmt == PLAYBOOKS[pb]["medium"]):
+        return pb, PLAYBOOKS[pb]["medium"]
+    # format was changed (e.g. Telegram feedback "make it a text post"): format wins
+    fmt = fmt or "carousel"
+    return DEFAULT_PLAYBOOK.get(fmt), fmt
+
+
 def get_format_instructions(fmt):
     s = style.load()
     cap_spec = style.caption_spec()
     comp_rules = style.composition_rules()
-    
+    common = f"{FACT_RULES}\n\n{TEXT_RULES}\n\n{CAPTION_SHAPE}\nCOMPOSITION RULES: {comp_rules}"
+
     instructions = {
         "text": f"""Format = TEXT-ONLY. The caption IS the entire post — no attachment.
-Return JSON: {{"format":"text","caption":"<{cap_spec}>"}}
-COMPOSITION RULES: {comp_rules}""",
+Return JSON in the 'post' object: {{"format":"text","caption":"<{cap_spec}>"}}
+{common}""",
 
-        "stat-card": f"""Format = STAT-CARD (one striking number as a single 1080x1080 image
-+ caption). Pick the single most arresting public stat from the angle.
-Return JSON: {{"format":"stat-card","mode":"A or B",
+        "stat-card": f"""Format = STAT-CARD (one striking number as a single 1080x1080 image + caption).
+Pick the single most arresting REAL public stat from the angle, and pair it with a
+comparison number so the reader feels the scale.
+Return JSON in the 'post' object: {{"format":"stat-card","mode":"A or B",
 "caption":"<{cap_spec}>",
-"card":{{"big_stat":"e.g. $4T","label":"what it measures (<=8 words)",
-"context":"the satirical/strategic one-liner under it","source":"public source"}}}}
-COMPOSITION RULES: {comp_rules}""",
+"card":{{"big_stat":"e.g. $4T (max 6 characters)","label":"what it measures (max 6 words)",
+"compare":{{"value":"e.g. $3.5T","label":"the reference point (max 6 words)"}},
+"context":"one sharp line on why it matters (max 14 words)",
+"source":"publisher + year"}}}}
+{common}""",
 
-        "chart": f"""Format = CHART (one data-viz image + caption). Choose the chart that makes
-the point: bar | line | comparison. Use only public/illustrative-but-honest numbers and
-name the source.
-Return JSON: {{"format":"chart","mode":"A or B",
+        "chart": f"""Format = CHART (one data-viz image + caption). Only choose this when you have
+at least 3 REAL data points from the fact sheet.
+{STORY_INTENT_GUIDE}
+STRICT CHART RULES:
+1. title = the INSIGHT as a full statement, max 9 words ('UPI now handles 4 in 5 digital payments'),
+   NOT a label ('UPI market share').
+2. subtitle = exactly what is measured + unit + scope ('% of digital payment volume, India').
+   x_title = what the x axis shows ('Financial year'); y_title = measure + unit ('Share of payments (%)').
+3. unit = the unit for value labels: '%', '$B', '₹ Cr', 'x', 'M users' ...
+4. Add a reference point: either a 'benchmark' line (industry average, target, competitor)
+   or a comparison across time/cohorts. Set 'highlight' to the bar that proves the point.
+5. Max 6 categories. Short x labels (max 12 characters).
+6. source = publisher + year. Never 'illustrative'.
+Return JSON in the 'post' object: {{"format":"chart","mode":"A or B",
 "caption":"<{cap_spec}>",
-"chart":{{"chart_type":"bar|line|comparison","title":"<=10 word chart title",
-"x_labels":["..."],"series":[{{"name":"label","values":[1,2,3]}}],
-"source":"public source","takeaway":"the gut-punch the chart proves"}}}}
-COMPOSITION RULES: {comp_rules}""",
+"chart":{{"story_intent":"trend|ranking|comparison|before-after|part-of-whole|gap-vs-benchmark",
+"title":"insight statement",
+"subtitle":"what is measured, unit, scope","unit":"%",
+"x_title":"x-axis title","y_title":"y-axis title with unit",
+"x_labels":["..."],"series":[{{"name":"series label","values":[1,2,3]}}],
+"highlight":"the x label to emphasise",
+"benchmark":{{"label":"e.g. Industry average","value":25}} or null,
+"source":"publisher + year","takeaway":"the 'so what' in max 10 words"}}}}
+{common}""",
 
-        "carousel": f"""Format = CAROUSEL. Default {s.get('carousel_slides_min', 7)}-{s.get('carousel_slides_max', 9)} slides, but honor any slide count the
+        "carousel": f"""Format = CAROUSEL. Default {s.get('carousel_slides_min', 6)}-{s.get('carousel_slides_max', 8)} slides, but honor any slide count the
 user's revision instructions request. Allowed range: 3 to 9 slides total (including the
 cover and the CTA). Never exceed 9.
+A carousel is read in 2 seconds per slide. Each slide = ONE idea, mostly visual, very little text.
 Slide types you may use:
-  cover:   {{"type":"cover","title":"big bold hook","subtitle":"what the data/reality says"}}
-  content: {{"type":"content","slide_no":N,"header":"the finding","subtitle":"the nuance/irony","bullets":["bold claim — public source/implication","..."]}}
-  chart:   {{"type":"chart","slide_no":N,"header":"what the data shows","chart":{{"chart_type":"bar|line|comparison","x_labels":["..."],"series":[{{"name":"label","values":[1,2,3]}}],"source":"public source"}}}}
-  cta:     {{"type":"cta","header":"closing gut-punch line","subtitle":"soft CTA"}}
-Use AT MOST ONE chart slide, and ONLY when a few public numbers tell the story better than
-bullets (a trend, a comparison, a before/after). Use honest public/illustrative numbers and
-name the source. If there's no such data, skip the chart slide entirely.
-Return JSON: {{"format":"carousel","mode":"A or B",
+  cover:   {{"type":"cover","kicker":"topic tag, 2-3 words","title":"the hook, max 10 words","subtitle":"the promise of the deck, max 14 words"}}
+  content: {{"type":"content","slide_no":N,"header":"the finding as a statement, max 7 words",
+            "stat":{{"value":"40%","label":"what it measures, max 8 words","compare":"the reference point, max 8 words"}} or null,
+            "bullets":[{{"point":"the key point, max 8 words","detail":"supporting fact, max 12 words"}}],
+            "source":"publisher + year for any number on this slide"}}
+  chart:   {{"type":"chart","slide_no":N,"header":"the insight the chart proves, max 9 words",
+            "chart":{{"story_intent":"trend|ranking|comparison|before-after|part-of-whole|gap-vs-benchmark",
+            "subtitle":"what is measured + unit","unit":"%",
+            "x_title":"x-axis title","y_title":"y-axis title with unit",
+            "x_labels":["..."],"series":[{{"name":"label","values":[1,2,3]}}],"highlight":"x label",
+            "benchmark":{{"label":"...","value":0}} or null,"takeaway":"so-what, max 10 words","source":"publisher + year"}}}}
+  cta:     {{"type":"cta","header":"closing line that lands harder than the hook","subtitle":"soft CTA, e.g. 'Save this for your next strategy review'"}}
+CAROUSEL RULES:
+- Max 3 bullets per content slide (max 2 if the slide has a stat). Prefer a stat + 2 bullets.
+- At least half the content slides should have a 'stat' with a 'compare'.
+- Use AT MOST ONE chart slide, and only with 3+ REAL data points. Otherwise skip it.
+- Choose each slide's data view from the story: {STORY_INTENT_GUIDE}
+- Never repeat a point across slides. Each slide must add something new.
+- The deck must tell a story: hook -> what's happening -> why -> what it means -> what to do.
+Return JSON in the 'post' object: {{"format":"carousel","mode":"A or B",
 "caption":"<{cap_spec}>",
-"slides":[ ...cover first, then a mix of content/chart slides, cta last... ]}}
-Rules: each content slide = ONE idea, {s.get('bullets_min', 3)}-{s.get('bullets_max', 5)} bullets max, lead with numbers,
-last bullet the most contrarian. Never repeat the same point across two slides —
-each slide must add something genuinely new.
-COMPOSITION RULES: {comp_rules}""",
+"slides":[ ...cover first, then content/chart slides, cta last... ]}}
+{common}""",
     }
     return instructions.get(fmt, instructions["carousel"])
+
+
+# ---------------------------------------------------------
+# SAFETY NET: clean up whatever the model returns
+# ---------------------------------------------------------
+_BAD_SOURCES = ("illustrative", "tbd", "estimate", "hypothetical", "example", "n/a", "unknown")
+
+def _real_source(src):
+    src = str(src or "").strip().lower()
+    return bool(src) and not any(b in src for b in _BAD_SOURCES)
+
+def _chart_ok(ch):
+    if not isinstance(ch, dict) or not _real_source(ch.get("source")):
+        return False
+    series = [x for x in ch.get("series", []) if x.get("values")]
+    return bool(series) and len(ch.get("x_labels", [])) >= 2
+
+def sanitize(deck):
+    """Drop fake-data charts, cap bullets, so a weak draft can't publish junk visuals."""
+    fmt = deck.get("format")
+    notes = []
+    if fmt == "chart" and not _chart_ok(deck.get("chart")):
+        deck["format"] = "text"; deck.pop("chart", None)
+        notes.append("chart dropped (no real source or too few data points) -> posted as text")
+    if fmt == "stat-card":
+        card = deck.get("card", {})
+        if not _real_source(card.get("source")):
+            deck["format"] = "text"; deck.pop("card", None)
+            notes.append("stat-card dropped (no real source) -> posted as text")
+    if fmt == "carousel":
+        kept = []
+        for sl in deck.get("slides", []):
+            if sl.get("type") == "chart" and not _chart_ok(sl.get("chart")):
+                notes.append(f"chart slide '{sl.get('header','')}' dropped (no real source)")
+                continue
+            if sl.get("type") == "content":
+                cap = 2 if sl.get("stat") else (5 if "framework" in str(sl.get("header", "")).lower() else 3)
+                if len(sl.get("bullets", [])) > cap:
+                    sl["bullets"] = sl["bullets"][:cap]
+            kept.append(sl)
+        deck["slides"] = kept
+    if notes:
+        deck["_quality_notes"] = notes
+    return deck
 
 # --- Unicode 'bold' emphasis: model marks **like this**, we convert deterministically ---
 def _bold_char(ch):
@@ -84,7 +276,7 @@ def apply_emphasis(text):
     return text.replace("**", "")   # drop any stray/unbalanced markers so none leak to LinkedIn
 
 def write_post(angle):
-    fmt = angle.get("format", "carousel")
+    playbook, fmt = resolve_playbook(angle)
 
     # Build the base instructions
     user = f"""Angle: {angle['headline']} 
@@ -95,9 +287,42 @@ Why now (real trend): {angle.get('why_now','?')}
 
     # CACHE BUSTER: Force the model to treat this as a brand new request
     user += f"\n[Request ID: {time.time()}]\n"
+    
+    # ---------------------------------------------------------
+    # TIME ANCHOR (Point 2)
+    # ---------------------------------------------------------
+    current_date = datetime.datetime.now().strftime("%B %Y")
+    user += f"""
+CRITICAL TIME ANCHOR: The current date is {current_date}. All statistics, market sizing, and trend references MUST reflect the 2025-2026 reality. You are strictly forbidden from citing 2023 or 2024 data to describe the 'current' state of the market. If recent data is unavailable, frame the trend contextually without faking recent numbers.
+"""
 
     # Base format spec FIRST (the default template)...
     user += f"\n{get_format_instructions(fmt)}\n"
+    user += f"\nWRITING DIRECTION (from top-performer teardown):\n{for_writing()}\n"
+    if angle.get("reader_stakes"):
+        user += f"\nReader stakes to make explicit by line 3: {angle['reader_stakes']}\n"
+    from src.research import fact_sheet
+    user += f"\n{fact_sheet(angle.get('research'))}\n"
+    if playbook:
+        user += f"\n{PLAYBOOKS[playbook]['structure']}\nGoal of this post: {PLAYBOOKS[playbook]['goal']}.\n"
+    
+    # ---------------------------------------------------------
+    # THE CLARIFICATION RULE (Point 1)
+    # ---------------------------------------------------------
+    user += """
+THE CLARIFICATION RULE:
+If the user's extra direction (below) is brief, vague, or fundamentally changes the angle such that you are unsure what they want, DO NOT draft the full post. Instead, set "status": "clarify", leave the post payload empty, and use the "message" field to ask 1-2 sharp questions to align on the direction or propose a quick outline.
+If you understand the instructions clearly and can draft a high-quality post, set "status": "draft" and place the full output in the "post" object.
+
+EXPECTED JSON SCHEMA:
+{
+  "status": "draft" | "clarify",
+  "message": "Your question or outline here (used ONLY if status is clarify, otherwise empty)",
+  "post": {
+    // The actual post data (format, mode, caption, slides/chart, etc.) based on the format requested above.
+  }
+}
+"""
 
     # ...then the user's revision feedback LAST, with explicit precedence so it
     # outranks the defaults above (including slide count, structure, and tone).
@@ -109,19 +334,36 @@ Why now (real trend): {angle.get('why_now','?')}
                  "If a specific slide count is requested, produce EXACTLY that many "
                  "(never fewer than 3, never more than 9).\n")
 
-    deck = chat_json(system_write(), user, temperature=0.8)
+    wrapper = chat_json(system_write(), user, temperature=0.6)
     
-    # --- NEW DEFENSE: Unwrap if the LLM accidentally returns a list [ {..} ] ---
-    if isinstance(deck, list) and len(deck) > 0:
-        deck = deck[0]
+    # --- DEFENSE: Unwrap if the LLM accidentally returns a list [ {..} ] ---
+    if isinstance(wrapper, list) and len(wrapper) > 0:
+        wrapper = wrapper[0]
         
+    # --- DEFENSE: Legacy Fallback if the LLM ignores the wrapper and returns the post directly ---
+    if "status" not in wrapper and "post" not in wrapper:
+        wrapper = {"status": "draft", "message": "", "post": wrapper}
+        
+    if wrapper.get("status") == "clarify":
+        return wrapper  # Return early, let the handler prompt the user in Telegram
+
+    # If it's a draft, process the post payload
+    deck = wrapper.get("post", {})
     deck["format"] = fmt  # enforce, in case the model omits it
+    deck["playbook"] = playbook
+    res = angle.get("research") or {}
+    deck["sources"] = res.get("sources", [])[:10]
+    deck = sanitize(deck)
     if isinstance(deck.get("caption"), str):
         deck["caption"] = apply_emphasis(deck["caption"])   # **marks** -> Unicode bold
-    return deck
+        
+    wrapper["post"] = deck
+    return wrapper
 
 # ---- validation reused by the test gate and later by the pipeline ------------
 def validate(deck):
+    if isinstance(deck, dict) and "post" in deck and "caption" not in deck:
+        deck = deck["post"]          # accept the {"status","post"} wrapper too
     s = style.load()
     min_chars = int(s.get("caption_min_chars", 900))
     max_chars = int(s.get("caption_max_chars", 1300))
@@ -167,13 +409,21 @@ if __name__ == "__main__":
     results = {}
     for fmt in ("text", "stat-card", "chart", "carousel"):
         angle = dict(base, format=fmt)
-        deck = write_post(angle)
+        wrapper = write_post(angle)
+        
+        if wrapper.get("status") == "clarify":
+            print(f"  {fmt:>10}: MODEL ASKED TO CLARIFY -> {wrapper.get('message')}")
+            continue
+            
+        deck = wrapper["post"]
         validate(deck)
         results[fmt] = deck
         extra = (f"{len(deck.get('slides',[]))} slides" if fmt == "carousel"
                  else f"mode {deck.get('mode','-')}")
         print(f"  {fmt:>10}: caption {len(deck['caption'])} chars | {extra}  OK")
-    json.dump(results["carousel"], open("data/last_deck.json", "w"),
-              indent=2, ensure_ascii=False)
-    print("\nSaved a sample carousel to data/last_deck.json")
+        
+    if "carousel" in results:
+        json.dump(results["carousel"], open("data/last_deck.json", "w"),
+                  indent=2, ensure_ascii=False)
+        print("\nSaved a sample carousel to data/last_deck.json")
     print("PHASE (write-style) PASS")

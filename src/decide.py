@@ -2,48 +2,84 @@ from src.voice import system_decide, get_genres, get_treatments
 from src import sheets, ledger
 from src.trends import get_trends
 from src.llm import chat_json
-import difflib, json as _json
 from src import style
+from src.write import playbook_menu
+from src.direction import for_angles
+import difflib, json as _json
 
-from src import sheets
+ARCHETYPES = ["real-reason", "reversal", "follow-the-money", "second-order",
+              "buried-number", "india-vs-world", "myth-vs-data", "decision-framework"]
+CRITERIA = ["specific", "arguable", "reader_stakes", "supportable", "fresh"]
+MIN_SCORE = 3          # any criterion below this -> angle rejected
 
-# 1. Pull recently published items to build a strict exclusion list
-published_rows = sheets.get_published() # or your equivalent sheet function for published items
-recent_titles = [row.get("title") or row.get("headline") or row.get("topic") for row in published_rows[-15:]] # look at the last 15 published posts
 
-exclusion_block = ""
-if recent_titles:
-    exclusion_block = f"""
-    CRITICAL EXCLUSION LIST:
-    The following topics/headlines have ALREADY been published recently. You are strictly FORBIDDEN from proposing any angles, themes, or headlines related to them:
-    - """ + "\n    - ".join([t for t in recent_titles if t])
+def _exclusion_block():
+    """Recently published topics the model must not repeat (read at call time, not import)."""
+    try:
+        rows = sheets.get_published()
+    except Exception as ex:
+        print(f"  WARN published list unavailable: {ex}")
+        return ""
+    titles = [r.get("title") or r.get("headline") or r.get("topic") or r.get("note")
+              for r in rows[-15:]]
+    titles = [t for t in titles if t]
+    if not titles:
+        return ""
+    return ("ALREADY PUBLISHED RECENTLY (never propose these topics or close variants):\n- "
+            + "\n- ".join(titles))
 
-RULES = f"""You are Tanya's content strategist. Take ANY genuinely trending news/topic and
-look at it through a senior strategist's lens — explain the "why" behind the move, what it
-signals, how it shifts the board. Not generic career platitudes; sharp business analysis.
 
-Rules:
-- Each angle MUST cite a REAL trend headline OR a backlog idea in 'why_now'. Never invent news.
+def _rules():
+    return f"""You are Tanya's content strategist. Your job is to find ANGLES, not topics.
+
+{for_angles()}
+
+Output rules:
+- Each angle MUST be anchored in a REAL trend headline or backlog idea below ('why_now').
+  Never invent news. Quote the headline you used.
 - PRIORITIZE backlog ideas that fit a current trend; fill the rest from trends.
-- Optimize for ENGAGEMENT RATE: contrarian/relatable angles that spark strategic debate + saves.
-- Spread the 3 angles across DIFFERENT genres and DIFFERENT treatments — variety is the point.
+- Use DIFFERENT archetypes, genres and playbooks across the angles.
+- archetype: one of {ARCHETYPES}
 - genre: one of {get_genres()}
-- treatment: one of {get_treatments()} (the editorial approach)
-- format: text | stat-card | chart | carousel (the output medium; not everything is a carousel)
+- treatment: one of {get_treatments()}
+- playbook: the ONE that best fits the angle:
+{playbook_menu()}
+- format: the playbook's medium (data-story/framework -> carousel, contrarian-take -> text,
+  one-chart -> chart), or stat-card for one striking number.
+- reader_stakes: one line on what changes for the reader (job, money, startup, investing).
+- search_terms: 2-4 keywords to research this angle in the news (first = the main named entity).
 - theme_signature: 6-8 words capturing the CORE CLAIM (used for dedup).
-- {exclusion_block}"""
+{_exclusion_block()}"""
+
+
+def _interleave(trends, limit=40):
+    """Round-robin across sources so one feed can't crowd out the others."""
+    by_src = {}
+    for t in trends:
+        by_src.setdefault(t.get("source", "?"), []).append(t)
+    out, i = [], 0
+    while len(out) < limit and any(i < len(v) for v in by_src.values()):
+        for v in by_src.values():
+            if i < len(v) and len(out) < limit:
+                out.append(v[i])
+        i += 1
+    return out
+
 
 def build_prompt(trends, recent_themes, learnings, backlog, n=3):
-    trend_block = "\n".join(f"- {t['title']} [{t['source']}]" for t in trends[:25])
+    trend_block = "\n".join(
+        f"- {t['title']} [{t['source']}]" + (f" — {t['summary'][:180]}" if t.get("summary") else "")
+        for t in _interleave(trends))
     theme_block = "\n".join(f"- {t}" for t in recent_themes) or "(none yet)"
     backlog_block = "\n".join(
         f"- {b.get('idea','')} ({b.get('domain','')})" for b in backlog) or "(none)"
-    return f"""{RULES}{style.format_bias()}
+    return f"""{_rules()}
+{style.format_bias()}
 
 USER BACKLOG IDEAS (prioritize any that fit a trend):
 {backlog_block}
 
-REAL TRENDS THIS WEEK (use for why_now):
+REAL TRENDS THIS WEEK (headline [source] — summary):
 {trend_block}
 
 DO NOT REPEAT these recent post themes (reject overlapping core claims):
@@ -52,12 +88,52 @@ DO NOT REPEAT these recent post themes (reject overlapping core claims):
 WHAT WORKED RECENTLY (bias toward this): {learnings or "(no data yet)"}
 
 Return JSON with EXACTLY {n} distinct angles:
-{{"angles":[{{"headline":"...","genre":"<one>","treatment":"<one>",
-"hook_type":"hot-take|math-chain|equation-bust|numbers-first",
-"theme_signature":"6-8 words","why_now":"cites a real headline/backlog above",
-"data_hook":"specific public stat/claim","format":"text|stat-card|chart|carousel",
-"source_type":"backlog|trend"}}]}}
-Make the {n} angles genuinely different from each other."""
+{{"angles":[{{"headline":"the claim, max 14 words","archetype":"<one>","genre":"<one>",
+"treatment":"<one>","hook_type":"hot-take|math-chain|equation-bust|numbers-first",
+"theme_signature":"6-8 words","why_now":"the real headline this is anchored in",
+"data_hook":"the specific public number/fact the angle rests on (with source)",
+"reader_stakes":"what changes for the reader","search_terms":["entity","keyword"],
+"playbook":"data-story|framework|contrarian-take|one-chart",
+"format":"text|stat-card|chart|carousel","source_type":"backlog|trend"}}]}}"""
+
+
+def critique(angles):
+    """Second pass: a strict editor scores each angle on the five tests and rewrites
+    generic headlines into sharper claims. Returns angles with 'scores' + 'score'."""
+    if not angles:
+        return []
+    listing = "\n".join(f"{i}. {a.get('headline')} | stakes: {a.get('reader_stakes','')} | "
+                        f"data: {a.get('data_hook','')} | why_now: {a.get('why_now','')}"
+                        for i, a in enumerate(angles))
+    user = f"""You are a harsh editor of a top LinkedIn business newsletter. Score each angle
+1-5 on: specific, arguable, reader_stakes, supportable, fresh (definitions below).
+Be strict: a news summary scores 1 on 'fresh'; 'X is the future' scores 1 on 'arguable'.
+Then write 'sharper_headline': the same idea as a punchier, more specific claim (max 14 words).
+
+{for_angles()}
+
+ANGLES:
+{listing}
+
+Return JSON: {{"reviews":[{{"i":0,"specific":1,"arguable":1,"reader_stakes":1,
+"supportable":1,"fresh":1,"sharper_headline":"...","weakness":"one line"}}]}}"""
+    try:
+        out = chat_json(system_decide(), user, temperature=0.2).get("reviews", [])
+    except Exception as ex:
+        print(f"  WARN critic pass failed, keeping unscored angles: {ex}")
+        return angles
+    by_i = {r.get("i"): r for r in out if isinstance(r, dict)}
+    for i, a in enumerate(angles):
+        r = by_i.get(i, {})
+        scores = {c: int(r.get(c, 0) or 0) for c in CRITERIA}
+        a["scores"] = scores
+        a["score"] = sum(scores.values())
+        if r.get("sharper_headline"):
+            a["original_headline"] = a.get("headline")
+            a["headline"] = r["sharper_headline"]
+        a["weakness"] = r.get("weakness", "")
+    return angles
+
 
 def _guard_pass(a, recent_themes, last_genre):
     if a.get("genre") == last_genre:            # rotation now on genre
@@ -68,7 +144,12 @@ def _guard_pass(a, recent_themes, last_genre):
         return False, "theme-repeat"
     if not a.get("why_now", "").strip():
         return False, "no-why-now"
+    sc = a.get("scores")
+    if sc and min(sc.values()) < MIN_SCORE:
+        weakest = min(sc, key=sc.get)
+        return False, f"too-weak:{weakest}={sc[weakest]}"
     return True, "ok"
+
 
 def decide(trends=None, recent_themes=None, last_genre=None,
            learnings=None, backlog=None, use_sheet=True, n=3):
@@ -85,14 +166,24 @@ def decide(trends=None, recent_themes=None, last_genre=None,
     recent_themes = recent_themes if recent_themes is not None else ledger.recent_themes()
     last_genre = last_genre if last_genre is not None else ledger.last_pillar()  # last genre
 
-    # ask for extra so guards can cull and still leave n
-    raw = chat_json(system_decide(), build_prompt(trends, recent_themes, learnings, backlog, n=n+3))
-    angles = raw.get("angles", [])
-    kept, dropped = [], []
-    for a in angles:
-        ok, why = _guard_pass(a, recent_themes, last_genre)
-        (kept if ok else dropped).append(a if ok else (a, why))
+    # generate wide, then let the critic + guards cut down to the best n.
+    # If too few survive, run one more round rather than padding with weak angles.
+    kept, dropped, seen = [], [], set()
+    for attempt in range(2):
+        raw = chat_json(system_decide(), build_prompt(trends, recent_themes + [a.get("theme_signature", "") for a in kept],
+                                                      learnings, backlog, n=n + 5))
+        fresh = [a for a in raw.get("angles", []) if a.get("headline") not in seen]
+        seen.update(a.get("headline") for a in fresh)
+        for a in sorted(critique(fresh), key=lambda a: a.get("score", 0), reverse=True):
+            ok, why = _guard_pass(a, recent_themes, last_genre)
+            (kept if ok else dropped).append(a if ok else (a, why))
+        if len(kept) >= n:
+            break
+        if attempt == 0:
+            print(f"  only {len(kept)} strong angles after round 1; generating more")
+    kept.sort(key=lambda a: a.get("score", 0), reverse=True)
     return kept[:n], dropped
+
 
 def revise_angle(angle, feedback_log):
     history = "\n".join(f"- {f}" for f in feedback_log)
@@ -101,7 +192,11 @@ def revise_angle(angle, feedback_log):
 Apply ALL of this feedback, in order (later notes refine earlier ones):
 {history}
 
+Keep it an ANGLE (a specific, arguable claim), not a topic:
+{for_angles()}
+
 Return a REVISED single angle, same JSON fields, satisfying every point.
+If the feedback changes the output type, update BOTH 'playbook' and 'format'.
 Fix any field overlap (why_now and data_hook must say DIFFERENT things).
 Return {{"angle": {{...}}}}."""
     return chat_json(system_decide(), user).get("angle", angle)

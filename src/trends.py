@@ -10,18 +10,31 @@ def _fetch_feed(url):
     r.raise_for_status()
     return feedparser.parse(r.text)
 
+def _summary(e, limit=220):
+    """Plain-text RSS summary (strips HTML) so angles get more than a bare headline."""
+    import re, html
+    raw = e.get("summary", "") or e.get("description", "") or ""
+    txt = html.unescape(re.sub(r"<[^>]+>", " ", raw))
+    txt = re.sub(r"\s+", " ", txt).strip()
+    title = e.get("title", "").strip()
+    if txt.startswith(title):          # Google News often repeats the title
+        txt = txt[len(title):].strip(" -–")
+    return txt[:limit]
+
 def _news(query):
     url = f"https://news.google.com/rss/search?q={requests.utils.quote(query)}&hl=en-IN&gl=IN&ceid=IN:en"
-    return [{"title": e.title.strip(), "source": "news", "url": e.link}
+    return [{"title": e.title.strip(), "source": "news", "url": e.link, "summary": _summary(e)}
             for e in _fetch_feed(url).entries[:6]]
 
 def _news_section(section):
     url = f"https://news.google.com/rss/headlines/section/topic/{section.upper()}?hl=en-IN&gl=IN&ceid=IN:en"
-    return [{"title": e.title.strip(), "source": f"news:{section}", "url": e.link}
+    return [{"title": e.title.strip(), "source": f"news:{section}", "url": e.link, "summary": _summary(e)}
             for e in _fetch_feed(url).entries[:6]]
 
 def _rss(url):
-    return [{"title": e.title.strip(), "source": "rss", "url": e.get("link","")}
+    from urllib.parse import urlparse
+    return [{"title": e.title.strip(), "source": f"rss:{urlparse(url).netloc.replace('www.','')}",
+             "url": e.get("link",""), "summary": _summary(e)}
             for e in _fetch_feed(url).entries[:6]]
 
 def _hackernews(query):
@@ -60,6 +73,13 @@ def get_trends():
         sources = [{"type":"news","query_or_url":"AI India business 2026"},
                    {"type":"news_section","query_or_url":"business"},
                    {"type":"hackernews","query_or_url":"AI"}]
+    # Always add the default publisher + official feeds, so discovery never depends on
+    # one source. Set INCLUDE_PUBLISHER_FEEDS=0 to use only the Sources tab.
+    if os.environ.get("INCLUDE_PUBLISHER_FEEDS", "1") != "0":
+        from src.research import PUBLISHER_FEEDS
+        have = {str(s.get("query_or_url", "")).strip() for s in sources}
+        sources = list(sources) + [{"type": "rss", "query_or_url": u}
+                                   for _, u, _ in PUBLISHER_FEEDS if u not in have]
     items = []
     for s in sources:
         t, arg = s.get("type","").strip(), str(s.get("query_or_url","")).strip()

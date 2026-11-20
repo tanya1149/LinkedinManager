@@ -40,7 +40,7 @@ def send_gate1(item):
     a = item["angle"]
     tg_send(f"📋 GATE 1 — Topic Approval  (#{item['id']})\n\n"
             f"{a.get('headline','')}\n"
-            f"{a.get('genre')} · {a.get('treatment')} · {a.get('format')}\n"
+            f"{a.get('genre')} · {a.get('treatment')} · {a.get('playbook') or a.get('format')}\n"
             f"why: {a.get('why_now','')}\n"
             f"data: {a.get('data_hook','')}\n\n"
             "Reply: 'ok' to approve, 'no' to reject, or type changes to revise.")
@@ -51,7 +51,7 @@ def send_gate1_set(s):
     for i, a in enumerate(s["candidates"], 1):
         lines.append(
             f"{i}. {a['headline']}\n"
-            f"   {a.get('genre')} · {a.get('treatment')} · {a.get('format')}\n"
+            f"   {a.get('genre')} · {a.get('treatment')} · {a.get('playbook') or a.get('format')}\n"
             f"   why: {a.get('why_now','')[:80]}\n")
     lines.append("Reply: a number (e.g. 2) to pick · '2 <changes>' to pick & revise · "
                  "'no' to reject all.")
@@ -79,7 +79,7 @@ def send_gate1_confirm(s):
     (stage await_confirm). Shared by the reply handlers and /retry."""
     angle = s["candidates"][s["picked_index"]]
     tg_send(f"Revised #{s['picked_index']+1}:\n{angle['headline']}\n"
-            f"{angle.get('genre')} · {angle.get('treatment')} · {angle.get('format')}\n"
+            f"{angle.get('genre')} · {angle.get('treatment')} · {angle.get('playbook') or angle.get('format')}\n"
             f"why: {angle.get('why_now','')[:80]}\n\nReply 'ok' to build, or more changes.")
 
 
@@ -91,6 +91,13 @@ def send_gate2(item):
     header = f"📝 GATE 2 — Final Post  (#{item['id']})  [{deck.get('format')}]"
     tg_send(f"{header}\n\nCAPTION:\n{deck.get('caption','')}"
             + ("\n\n(visual below)" if has_visual else ""))
+    srcs = deck.get("sources") or []
+    if srcs:                                  # so you can check the facts before approving
+        lines = [f"• {s_.get('publisher','')}: {s_.get('title','')[:70]}\n  {s_.get('url','')}" for s_ in srcs[:8]]
+        tg_send("🔎 SOURCES READ FOR THIS POST:\n" + "\n".join(lines)
+                + ("\n\nTip: put the main link in the first comment, not the post." ))
+    else:
+        tg_send("⚠️ No verified sources were found for this post. Check every number before approving.")
     if ids:                                   # portable path: fetch from repo blobstore
         for i, fid in enumerate(ids):
             tmp = f"data/output/_gate2_{item['id']}_{i}.png"
