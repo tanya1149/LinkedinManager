@@ -41,3 +41,4 @@ uritemplate==4.2.0
 urllib3==2.7.0
 functions-framework
 trafilatura
+lxml_html_clean

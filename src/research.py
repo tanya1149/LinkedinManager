@@ -54,7 +54,7 @@ OFFICIAL_DOMAINS = ("rbi.org.in", "npci.org.in", "sebi.gov.in", "pib.gov.in", "m
                     "nseindia.com", "bseindia.com", "worldbank.org", "imf.org", "sec.gov")
 
 MAX_PER_DOMAIN = 2
-MAX_ARTICLES = 8
+MAX_ARTICLES = 6
 MIN_TEXT_CHARS = 600
 _feed_cache = {}
 
@@ -95,11 +95,19 @@ def _load_feed(url):
 
 
 def _terms(angle):
-    terms = [t.strip().lower() for t in angle.get("search_terms") or [] if t and t.strip()]
-    if not terms:   # fallback: meaningful words from the headline + data hook
-        words = re.findall(r"[A-Za-z][A-Za-z0-9&.\-]{2,}", f"{angle.get('headline','')} {angle.get('data_hook','')}")
-        terms = [w.lower() for w in words if w.lower() not in STOP][:4]
-    return terms
+    """Single keywords to match in feeds. The model may return phrases like
+    'Anthropic IPO gain'; split them so matching isn't all-or-nothing.
+    The first keyword (the main named entity) is what an article must mention."""
+    raw = [t for t in angle.get("search_terms") or [] if t and str(t).strip()]
+    if not raw:   # fallback: meaningful words from the headline + data hook
+        raw = re.findall(r"[A-Za-z][A-Za-z0-9&.\-]{2,}", f"{angle.get('headline','')} {angle.get('data_hook','')}")
+    terms = []
+    for phrase in raw:
+        for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9&.\-]+", str(phrase)):
+            w = w.lower().strip(".-")
+            if len(w) >= 2 and w not in STOP and w not in terms:
+                terms.append(w)
+    return terms[:8]
 
 
 def _plain(s):
@@ -179,7 +187,7 @@ def extract_facts(article, text, angle):
 Article: "{article['title']}" ({article['publisher']})
 
 ARTICLE TEXT:
-{text[:6000]}
+{text[:4500]}
 
 Extract up to 6 NUMERIC facts from the article text that are relevant to the angle.
 Rules:
@@ -297,6 +305,9 @@ def audit_numbers(deck, res):
         if deck.get(k):
             texts.append(_json_text(deck[k]))
     found = set()
+    # map Unicode "bold" digits (used for LinkedIn emphasis) back to ASCII
+    bold = {chr(0x1D7EC + i): str(i) for i in range(10)}
+    texts = ["".join(bold.get(ch, ch) for ch in t) for t in texts]
     for t in texts:
         for m in re.findall(r"\d[\d,]*\.?\d*", t):
             d = m.replace(",", "").rstrip(".")

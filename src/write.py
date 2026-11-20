@@ -275,6 +275,46 @@ def apply_emphasis(text):
     text = re.sub(r"\*\*(.+?)\*\*", lambda m: "".join(_bold_char(c) for c in m.group(1)), text)
     return text.replace("**", "")   # drop any stray/unbalanced markers so none leak to LinkedIn
 
+def _repair_unverified_numbers(deck, angle, fmt):
+    """Hard guard against made-up numbers: if the draft uses numbers that are not in the
+    verified fact sheet, ask the model to rewrite those parts without them. One repair pass;
+    anything still unverified is reported to Telegram via _quality_notes."""
+    from src.research import audit_numbers, fact_sheet
+    bad = audit_numbers(deck, angle.get("research"))
+    if not bad:
+        return deck
+    print(f"  repair: removing unverified numbers {bad}")
+    keep = {k: deck[k] for k in ("format", "playbook", "sources") if k in deck}
+    user = f"""This LinkedIn post draft uses numbers that are NOT in the verified fact sheet:
+{', '.join(bad)}
+
+{fact_sheet(angle.get('research'))}
+
+Rewrite the draft so that every one of those numbers is either replaced by a number from the
+fact sheet (with its source) or removed and the point made in words ('more than doubled' is
+also NOT allowed unless the fact sheet supports it; use qualitative phrasing like 'a sharp jump').
+If a chart or stat depended on removed numbers, drop that chart/stat (for a carousel, turn
+the slide into a content slide). Keep the structure, tone, hook and length otherwise.
+Return the full corrected post as JSON in the same schema: {{"post": {{...}}}}
+
+DRAFT:
+{json.dumps({k: v for k, v in deck.items() if not k.startswith('_')}, ensure_ascii=False)}"""
+    try:
+        fixed = chat_json(system_write(), user, temperature=0.3).get("post")
+    except Exception as ex:
+        print(f"  WARN repair pass failed: {ex}")
+        fixed = None
+    if isinstance(fixed, dict) and fixed.get("caption"):
+        fixed.update(keep)
+        fixed["format"] = fmt
+        deck = sanitize(fixed)
+    still = audit_numbers(deck, angle.get("research"))
+    if still:
+        deck.setdefault("_quality_notes", []).append(
+            "UNVERIFIED numbers still in the draft, check or edit before approving: " + ", ".join(still[:8]))
+    return deck
+
+
 def write_post(angle):
     playbook, fmt = resolve_playbook(angle)
 
@@ -354,6 +394,7 @@ EXPECTED JSON SCHEMA:
     res = angle.get("research") or {}
     deck["sources"] = res.get("sources", [])[:10]
     deck = sanitize(deck)
+    deck = _repair_unverified_numbers(deck, angle, fmt)
     if isinstance(deck.get("caption"), str):
         deck["caption"] = apply_emphasis(deck["caption"])   # **marks** -> Unicode bold
         

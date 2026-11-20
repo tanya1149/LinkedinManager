@@ -47,7 +47,8 @@ Output rules:
 - format: the playbook's medium (data-story/framework -> carousel, contrarian-take -> text,
   one-chart -> chart), or stat-card for one striking number.
 - reader_stakes: one line on what changes for the reader (job, money, startup, investing).
-- search_terms: 2-4 keywords to research this angle in the news (first = the main named entity).
+- search_terms: 2-4 SHORT keywords (1-2 words each) to find news on this angle; the FIRST must be
+  the main named entity (e.g. ['Anthropic', 'IPO'], ['Rapido', 'bike taxi']).
 - theme_signature: 6-8 words capturing the CORE CLAIM (used for dedup).
 {_exclusion_block()}"""
 
@@ -171,7 +172,7 @@ def decide(trends=None, recent_themes=None, last_genre=None,
     kept, dropped, seen = [], [], set()
     for attempt in range(2):
         raw = chat_json(system_decide(), build_prompt(trends, recent_themes + [a.get("theme_signature", "") for a in kept],
-                                                      learnings, backlog, n=n + 5))
+                                                      learnings, backlog, n=n + 3))
         fresh = [a for a in raw.get("angles", []) if a.get("headline") not in seen]
         seen.update(a.get("headline") for a in fresh)
         for a in sorted(critique(fresh), key=lambda a: a.get("score", 0), reverse=True):

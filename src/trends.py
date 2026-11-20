@@ -6,7 +6,7 @@ MIN_TRENDS = 10   # floor across ALL sources combined
 
 def _fetch_feed(url):
     """Fetch with a real UA, then parse — avoids Google News blocking feedparser's default UA."""
-    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (compatible; tanya-bot/1.0)"}, timeout=15)
+    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}, timeout=15)
     r.raise_for_status()
     return feedparser.parse(r.text)
 
