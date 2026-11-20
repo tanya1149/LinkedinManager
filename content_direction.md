@@ -42,6 +42,7 @@ Every angle must pass five tests. Score each from 1 to 5 and reject the angle if
 3. **Reader stakes**: changes something for young Indian professionals (career, money, startup or investing decisions). Say what, in one line.
 4. **Supportable**: the claim can be backed with public, checkable numbers from this week's news or well-known reports.
 5. **Fresh**: goes beyond the headline. Repeating the news is a score of 1.
+6. **Simple**: someone who has never worked in business understands the headline at once. "Mailchimp's sale slashes the SaaS M&A price ceiling" fails. "Intuit paid $12 billion for Mailchimp. It just sold for $3.7 billion" passes.
 
 Never propose these:
 
@@ -52,6 +53,15 @@ Never propose these:
 - A list of statistics with no thesis.
 
 ## FOR WRITING
+
+**The mom test comes first.** The niche stays sharp, but the language must be simple. A smart adult who has never worked in business should understand every line in one read and be able to explain it to a friend.
+
+- Use everyday words. Replace jargon, or explain it once in brackets with an everyday Indian comparison (kirana shop, EMI, salary, rent, gold, a family business).
+- Spell out every short form the first time (MDR, NBFC, GMV, IPO).
+- Right after the hook, add one line that starts "In simple words:" and tells the whole story in one plain sentence.
+- One idea per sentence, ideally under 15 words.
+- Make big numbers feel real in words ("about a quarter of what Intuit paid"), without adding new numbers.
+- Simple is not dumb: keep the sharp opinion and the "because".
 
 - Open with the complete claim in sentence one. No warm-up, no question you answer at once, no "In today's...".
 - Leave a question open after line one, so the reader has a reason to expand the post.

@@ -9,7 +9,7 @@ import difflib, json as _json
 
 ARCHETYPES = ["real-reason", "reversal", "follow-the-money", "second-order",
               "buried-number", "india-vs-world", "myth-vs-data", "decision-framework"]
-CRITERIA = ["specific", "arguable", "reader_stakes", "supportable", "fresh"]
+CRITERIA = ["specific", "arguable", "reader_stakes", "supportable", "fresh", "simple"]
 MIN_SCORE = 3          # any criterion below this -> angle rejected
 
 
@@ -107,7 +107,8 @@ def critique(angles):
                         f"data: {a.get('data_hook','')} | why_now: {a.get('why_now','')}"
                         for i, a in enumerate(angles))
     user = f"""You are a harsh editor of a top LinkedIn business newsletter. Score each angle
-1-5 on: specific, arguable, reader_stakes, supportable, fresh (definitions below).
+1-5 on: specific, arguable, reader_stakes, supportable, fresh, simple (definitions below;
+'simple' = someone who has never worked in business understands the headline at once).
 Be strict: a news summary scores 1 on 'fresh'; 'X is the future' scores 1 on 'arguable'.
 Then write 'sharper_headline': the same idea as a punchier, more specific claim (max 14 words).
 
@@ -117,7 +118,8 @@ ANGLES:
 {listing}
 
 Return JSON: {{"reviews":[{{"i":0,"specific":1,"arguable":1,"reader_stakes":1,
-"supportable":1,"fresh":1,"sharper_headline":"...","weakness":"one line"}}]}}"""
+"supportable":1,"fresh":1,"simple":1,"sharper_headline":"...","weakness":"one line"}}]}}
+The sharper_headline must use everyday words (no jargon or unexplained short forms)."""
     try:
         out = chat_json(system_decide(), user, temperature=0.2).get("reviews", [])
     except Exception as ex:

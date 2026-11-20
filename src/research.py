@@ -270,7 +270,7 @@ def research(angle, max_articles=MAX_ARTICLES):
             continue                     # paywalled / blocked / empty
         used.append(a)
         facts += extract_facts(a, text, angle)
-    facts = corroborate(facts)[:25]
+    facts = corroborate(facts)[:15]
     n_ver = sum(f["status"] == "verified" for f in facts)
     print(f"  research: {len(articles)} found, {len(used)} read, {len(facts)} facts "
           f"({n_ver} verified) from {len({a['domain'] for a in used})} publishers "

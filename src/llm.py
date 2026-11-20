@@ -4,7 +4,7 @@ import config
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = config.get("GROQ_MODEL", "openai/gpt-oss-120b")
-MAX_TOKENS = int(config.get("LLM_MAX_TOKENS", "16000") or 16000)
+MAX_TOKENS = int(config.get("LLM_MAX_TOKENS", "7000") or 7000)
 
 
 def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS):
@@ -19,19 +19,20 @@ def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS):
                          {"role": "user", "content": user}]}
     if "gpt-oss" in MODEL:
         body["reasoning_effort"] = "medium"
-    for attempt in range(3):
+    for attempt in range(4):
         r = requests.post(GROQ_URL, json=body, timeout=180,
                           headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-        if r.status_code == 400 and "json_validate_failed" in r.text and attempt < 2:
+        if r.status_code == 400 and "json_validate_failed" in r.text and attempt < 3:
             print("  WARN LLM JSON generation failed, retrying with less reasoning")
             body["temperature"] = min(body["temperature"], 0.4)
             if "gpt-oss" in MODEL:
                 body["reasoning_effort"] = "low"
             continue
-        if r.status_code == 429 and attempt < 2:          # rate limit: wait and retry
-            wait = float(r.headers.get("retry-after", 10) or 10)
-            print(f"  WARN LLM rate-limited, waiting {wait:.0f}s")
-            time.sleep(min(wait, 60))
+        if r.status_code in (413, 429) and attempt < 3:   # per-minute token limit: wait and retry
+            wait = float(r.headers.get("retry-after", 0) or 0) or (60 if r.status_code == 413 else 10)
+            print(f"  WARN LLM rate-limited ({r.status_code}), waiting {wait:.0f}s")
+            time.sleep(min(wait, 65))
+            body["max_completion_tokens"] = min(body["max_completion_tokens"], 6000)
             continue
         if r.status_code >= 400:
             raise RuntimeError(f"LLM error {r.status_code}: {r.text[:400]}")

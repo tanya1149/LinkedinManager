@@ -193,7 +193,7 @@ A carousel is read in 2 seconds per slide. Each slide = ONE idea, mostly visual,
 Slide types you may use:
   cover:   {{"type":"cover","kicker":"topic tag, 2-3 words","title":"the hook, max 10 words","subtitle":"the promise of the deck, max 14 words"}}
   content: {{"type":"content","slide_no":N,"header":"the finding as a statement, max 7 words",
-            "stat":{{"value":"40%","label":"what it measures, max 8 words","compare":"the reference point, max 8 words"}} or null,
+            "stat":{{"value":"40%","label":"what it measures, max 8 words","compare":"the reference point WITHOUT a leading 'vs', max 8 words"}} or null,
             "bullets":[{{"point":"the key point, max 8 words","detail":"supporting fact, max 12 words"}}],
             "source":"publisher + year for any number on this slide"}}
   chart:   {{"type":"chart","slide_no":N,"header":"the insight the chart proves, max 9 words",
@@ -252,6 +252,9 @@ def sanitize(deck):
                 notes.append(f"chart slide '{sl.get('header','')}' dropped (no real source)")
                 continue
             if sl.get("type") == "content":
+                for b in sl.get("bullets", []) or []:   # a source name is not a detail
+                    if isinstance(b, dict) and re.fullmatch(r"[A-Z][\w .&'-]{1,40}\s(19|20)\d\d", str(b.get("detail", "")).strip()):
+                        b["detail"] = ""
                 cap = 2 if sl.get("stat") else (5 if "framework" in str(sl.get("header", "")).lower() else 3)
                 if len(sl.get("bullets", [])) > cap:
                     sl["bullets"] = sl["bullets"][:cap]
@@ -394,6 +397,9 @@ EXPECTED JSON SCHEMA:
     res = angle.get("research") or {}
     deck["sources"] = res.get("sources", [])[:10]
     deck = sanitize(deck)
+    from src.simplify import simplify
+    deck = simplify(deck, angle, chat_json=chat_json, system=system_write())   # the mom test
+    deck["format"] = fmt
     deck = _repair_unverified_numbers(deck, angle, fmt)
     if isinstance(deck.get("caption"), str):
         deck["caption"] = apply_emphasis(deck["caption"])   # **marks** -> Unicode bold
@@ -422,7 +428,7 @@ def validate(deck):
         assert deck["card"].get("big_stat"), "stat-card missing big_stat"
     elif fmt == "chart":
         c = deck["chart"]
-        assert c.get("series") and c.get("chart_type"), "chart missing series/type"
+        assert c.get("series") and (c.get("chart_type") or c.get("story_intent")), "chart missing series/type"
     elif fmt == "carousel":
         n = len(deck["slides"])
         # 3-9 keeps the whole range publishable: post_images() allows max 9 images
@@ -430,8 +436,8 @@ def validate(deck):
         for _s in deck["slides"]:
             if _s.get("type") == "chart":
                 _ch = _s.get("chart", {})
-                assert _ch.get("series") and _ch.get("chart_type"), \
-                    "carousel chart slide missing series/chart_type"
+                assert _ch.get("series") and (_ch.get("chart_type") or _ch.get("story_intent")), \
+                    "carousel chart slide missing series/story_intent"
     else:
         raise AssertionError(f"unknown format {fmt}")
     return True

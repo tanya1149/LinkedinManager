@@ -1,4 +1,4 @@
-import sys, os, json, html as _html
+import sys, os, re, json, html as _html
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from playwright.sync_api import sync_playwright
 
@@ -18,6 +18,15 @@ def _short(text, max_words=MAX_BULLET_WORDS):
     return " ".join(words[:max_words]) + ("…" if len(words) > max_words else "")
 
 
+def _looks_like_source(text):
+    """'Mint', 'WSJ', 'TechCrunch 2024', 'Business Standard' -> True. Real details have
+    lowercase words, e.g. 'Under 12 months, or it waits' -> False."""
+    words = str(text or "").replace("(", "").replace(")", "").split()
+    if not words or len(words) > 4:
+        return False
+    return all(w[0].isupper() or re.fullmatch(r"(19|20)\d\d|&|of", w) for w in words)
+
+
 def _bullet_html(b):
     """Bullets may be plain strings or {"point": "...", "detail": "..."}.
     'point' renders bold, 'detail' renders as a short muted line under it."""
@@ -28,6 +37,8 @@ def _bullet_html(b):
         parts = str(b).split(" — ", 1) if " — " in str(b) else str(b).split(" - ", 1)
         point, detail = (parts[0], parts[1]) if len(parts) == 2 else (str(b), "")
     out = f'<div class="pt">{_e(_short(point, 9))}</div>'
+    if _looks_like_source(detail):
+        detail = ""            # the source goes in the slide footer, not under a bullet
     if detail:
         out += f'<div class="dt">{_e(_short(detail, 12))}</div>'
     return f"<li>{out}</li>"
@@ -71,6 +82,7 @@ def slide_html(s, c, mode="A", idx=0, outdir="data/output", total=1):
     stat_html = ""
     if isinstance(stat, dict) and stat.get("value"):
         cmp = stat.get("compare")
+        cmp = re.sub(r"^\s*(vs\.?|versus)\s+", "", str(cmp or ""), flags=re.I)
         cmp_html = f'<div class="stat-cmp">vs {_e(cmp)}</div>' if cmp else ""
         stat_html = (f'<div class="stat"><div class="stat-val">{_e(stat["value"])}</div>'
                      f'<div class="stat-side"><div class="stat-lbl">{_e(stat.get("label", ""))}</div>'

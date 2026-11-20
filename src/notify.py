@@ -91,6 +91,11 @@ def send_gate2(item):
     header = f"📝 GATE 2 — Final Post  (#{item['id']})  [{deck.get('format')}]"
     tg_send(f"{header}\n\nCAPTION:\n{deck.get('caption','')}"
             + ("\n\n(visual below)" if has_visual else ""))
+    mt = deck.get("mom_test") or {}
+    if mt:
+        verdict = "✅ passes" if mt.get("score", 0) >= 75 else "⚠️ still hard to read"
+        tg_send(f"👩 MOM TEST: {mt.get('score')}/100 {verdict}"
+                + ("".join(f"\n• {i}" for i in mt.get("issues", [])[:3]) if mt.get("issues") else ""))
     srcs = deck.get("sources") or []
     if srcs:                                  # so you can check the facts before approving
         lines = [f"• {s_.get('publisher','')}: {s_.get('title','')[:70]}\n  {s_.get('url','')}" for s_ in srcs[:8]]
