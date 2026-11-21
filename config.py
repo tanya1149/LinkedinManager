@@ -20,8 +20,22 @@ CONFIG_KEYS = {
     "GDRIVE_FOLDER_ID":       "deploy",
 }
 
+_secrets_blob = None
+
 def get(key, default=None):
-    return os.getenv(key, default)
+    """Read a setting from the environment / .env. On GitHub Actions, every repo secret is
+    also available through SECRETS_JSON, so a new secret works without editing the workflow."""
+    v = os.getenv(key)
+    if v:
+        return v
+    global _secrets_blob
+    if _secrets_blob is None:
+        import json
+        try:
+            _secrets_blob = json.loads(os.getenv("SECRETS_JSON") or "{}")
+        except ValueError:
+            _secrets_blob = {}
+    return _secrets_blob.get(key) or default
 
 def status():
     """Return {key: (phase, is_set)} for every expected config key."""

@@ -11,6 +11,8 @@ secrets and Render). Nothing else needs to change.
   openrouter   OPENROUTER_API_KEY     free models, ~50 req/day      openrouter/free
   cerebras     CEREBRAS_API_KEY       paid (trial credit)           gpt-oss-120b, qwen-3.8-27b
   mistral      MISTRAL_API_KEY        free "Experiment" plan        mistral-small-latest
+  nvidia       NVIDIA_API_KEY         free for prototyping (build.nvidia.com)  meta/llama-3.3-70b-instruct
+  cloudflare   CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID  free 10k neurons/day  @cf/openai/gpt-oss-120b
 
 Models change often: override any list with e.g. GEMINI_MODELS="gemini-3.8-flash,gemini-3.6-flash".
 Restrict or reorder providers with LLM_PROVIDERS="gemini,groq".
@@ -54,6 +56,19 @@ PROVIDERS = {
         "models": ["mistral-small-latest"],
         "reliability": 2,
     },
+    "nvidia": {
+        "url": "https://integrate.api.nvidia.com/v1/chat/completions",
+        "keys": ["NVIDIA_API_KEY"],
+        "models": ["meta/llama-3.3-70b-instruct"],
+        "reliability": 2,
+    },
+    "cloudflare": {
+        # needs CLOUDFLARE_ACCOUNT_ID too; free daily allowance of 10,000 "neurons"
+        "url": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions",
+        "keys": ["CLOUDFLARE_API_TOKEN"],
+        "models": ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"],
+        "reliability": 2,
+    },
     "openrouter": {
         "url": "https://openrouter.ai/api/v1/chat/completions",
         "keys": ["OPENROUTER_API_KEY"],
@@ -69,6 +84,8 @@ USAGE = {}                     # "provider/model" -> number of successful calls 
 
 
 def _key(p):
+    if "{CLOUDFLARE_ACCOUNT_ID}" in PROVIDERS[p]["url"] and not config.get("CLOUDFLARE_ACCOUNT_ID"):
+        return None
     for k in PROVIDERS[p]["keys"]:
         v = config.get(k)
         if v:
@@ -151,7 +168,8 @@ def _call(provider, model, system, user, temperature, max_tokens, json_mode=True
     if provider == "openrouter":
         headers.update({"HTTP-Referer": "https://github.com/tanya1149/LinkedinManager",
                         "X-Title": "LinkedIn Manager"})
-    return requests.post(PROVIDERS[provider]["url"], json=body, headers=headers, timeout=180)
+    url = PROVIDERS[provider]["url"].replace("{CLOUDFLARE_ACCOUNT_ID}", config.get("CLOUDFLARE_ACCOUNT_ID") or "")
+    return requests.post(url, json=body, headers=headers, timeout=180)
 
 
 def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS, role="creative", avoid=None):
