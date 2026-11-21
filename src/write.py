@@ -262,8 +262,43 @@ def _chart_ok(ch):
     series = [x for x in ch.get("series", []) if x.get("values")]
     return bool(series) and len(ch.get("x_labels", [])) >= 2
 
+def normalize(deck):
+    """AI models sometimes return the right content in the wrong shape (a slide as a plain
+    string, a bullet list as one string, card/chart as text). Fix the shape so later steps
+    never crash on it."""
+    if not isinstance(deck, dict):
+        return {"caption": str(deck or "")}
+    if not isinstance(deck.get("caption"), str):
+        deck["caption"] = str(deck.get("caption") or "")
+    slides = deck.get("slides")
+    if slides is not None:
+        if not isinstance(slides, list):
+            slides = [slides]
+        fixed = []
+        for i, sl in enumerate(slides):
+            if isinstance(sl, str):
+                sl = {"type": "cover" if i == 0 else "content", "header": sl, "title": sl}
+            if not isinstance(sl, dict):
+                continue
+            b = sl.get("bullets")
+            if isinstance(b, str):
+                sl["bullets"] = [x.strip(" -•→") for x in b.split("\n") if x.strip()]
+            elif b is not None and not isinstance(b, list):
+                sl["bullets"] = []
+            for k in ("stat", "chart"):
+                if k in sl and not isinstance(sl[k], dict):
+                    sl.pop(k)
+            fixed.append(sl)
+        deck["slides"] = fixed
+    for k in ("card", "chart"):
+        if k in deck and not isinstance(deck[k], dict):
+            deck.pop(k)
+    return deck
+
+
 def sanitize(deck):
     """Drop fake-data charts, cap bullets, so a weak draft can't publish junk visuals."""
+    deck = normalize(deck)
     fmt = deck.get("format")
     notes = []
     if fmt == "chart" and not _chart_ok(deck.get("chart")):
@@ -483,7 +518,7 @@ EXPECTED JSON SCHEMA:
     deck["sources"] = res.get("sources", [])[:10]
     deck = sanitize(deck)
     from src.simplify import simplify
-    deck = simplify(deck, angle, chat_json=chat_json, system=system_write())   # the mom test
+    deck = normalize(simplify(deck, angle, chat_json=chat_json, system=system_write()))   # the mom test
     deck["format"] = fmt
     deck = _best_hook(deck, angle)
     deck = _repair_unverified_numbers(deck, angle, fmt)

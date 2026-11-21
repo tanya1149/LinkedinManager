@@ -84,8 +84,13 @@ EVERYDAY = {"UPI", "AI", "CEO", "EMI", "ATM", "GST", "IT", "US", "USA", "UK", "T
 
 def _deck_text(deck):
     """All reader-facing text in a deck, as separate strings."""
-    out = [deck.get("caption", "")]
+    out = [str(deck.get("caption", "") or "")]
     for s in deck.get("slides", []) or []:
+        if isinstance(s, str):            # defensive: a slide given as plain text
+            out.append(s)
+            continue
+        if not isinstance(s, dict):
+            continue
         for k in ("title", "subtitle", "header", "kicker"):
             if s.get(k):
                 out.append(str(s[k]))
