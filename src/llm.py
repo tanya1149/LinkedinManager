@@ -11,7 +11,7 @@ secrets and Render). Nothing else needs to change.
   openrouter   OPENROUTER_API_KEY     free models, ~50 req/day      openrouter/free
   cerebras     CEREBRAS_API_KEY       paid (trial credit)           gpt-oss-120b, qwen-3.8-27b
   mistral      MISTRAL_API_KEY        free "Experiment" plan        mistral-small-latest
-  nvidia       NVIDIA_API_KEY         free for prototyping (build.nvidia.com)  meta/llama-3.3-70b-instruct
+  nvidia       NVIDIA_API_KEY         free for prototyping (build.nvidia.com)  mistral-large-4-1t-a52b
   cloudflare   CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID  free 10k neurons/day  @cf/openai/gpt-oss-120b
 
 Models change often: override any list with e.g. GEMINI_MODELS="gemini-3.8-flash,gemini-3.6-flash".
@@ -59,7 +59,8 @@ PROVIDERS = {
     "nvidia": {
         "url": "https://integrate.api.nvidia.com/v1/chat/completions",
         "keys": ["NVIDIA_API_KEY"],
-        "models": ["meta/llama-3.3-70b-instruct"],
+        # free tier is slow (~40s a call) but adds very different model families
+        "models": ["mistralai/mistral-large-4-1t-a52b"],
         "reliability": 2,
     },
     "cloudflare": {
@@ -210,7 +211,7 @@ def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS, role="creati
                 errors.append(f"{name}: {r.status_code}")
                 print(f"  LLM {name} busy ({r.status_code}); switching provider")
                 break
-            if r.status_code in (401, 403, 404):        # bad key or model retired: skip it for this run
+            if r.status_code in (401, 403, 404, 410):   # bad key or model retired: skip it for this run
                 _cooldown[name] = time.time() + 3600
             print(f"  LLM {name} failed ({r.status_code}): {txt[:100]}")
             errors.append(f"{name}: {r.status_code} {txt[:120]}")
