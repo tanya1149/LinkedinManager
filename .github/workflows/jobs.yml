@@ -30,6 +30,8 @@ jobs:
       CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
       MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
       LLM_PROVIDERS: ${{ vars.LLM_PROVIDERS }}
+      # every repo secret as one JSON blob: new provider keys work without editing this file
+      SECRETS_JSON: ${{ toJSON(secrets) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
