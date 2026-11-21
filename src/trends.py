@@ -61,7 +61,23 @@ def _reddit(subreddit):
              "url": "https://reddit.com"+c["data"]["permalink"]}
             for c in r.json()["data"]["children"]]
 
-DISPATCH = {"news": _news, "news_section": _news_section, "hackernews": _hackernews,
+def _google_trends(geo="IN"):
+    """What people are searching for right now (any topic), with the news item behind it.
+    These are sparks for lateral angles, not business news."""
+    f = _fetch_feed(f"https://trends.google.com/trending/rss?geo={geo}")
+    out = []
+    for e in f.entries[:15]:
+        kw = e.get("title", "").strip()
+        if not kw or not kw.isascii():       # skip non-English keywords (the model can't research them well)
+            continue
+        traffic = e.get("ht_approx_traffic", "")
+        news = e.get("ht_news_item_title", "")
+        out.append({"title": f"Trending search: '{kw}' ({traffic} searches)",
+                    "source": f"trends:{geo}", "url": e.get("ht_news_item_url", ""),
+                    "summary": f"Why it's trending: {news}" if news else ""})
+    return out
+
+DISPATCH = {"google_trends": _google_trends, "news": _news, "news_section": _news_section, "hackernews": _hackernews,
             "reddit": _reddit, "rss": _rss}
 
 def get_trends():
@@ -80,16 +96,23 @@ def get_trends():
         have = {str(s.get("query_or_url", "")).strip() for s in sources}
         sources = list(sources) + [{"type": "rss", "query_or_url": u}
                                    for _, u, _ in PUBLISHER_FEEDS if u not in have]
-    items = []
-    for s in sources:
+        sources += [{"type": "google_trends", "query_or_url": g} for g in ("IN", "US")]
+    # fetch all sources in parallel (30+ feeds one by one took over a minute)
+    from concurrent.futures import ThreadPoolExecutor
+    def _one(s):
         t, arg = s.get("type","").strip(), str(s.get("query_or_url","")).strip()
         fn = DISPATCH.get(t)
         if not fn or not arg:
-            continue
+            return []
         try:
-            items += fn(arg)
+            return fn(arg)
         except Exception as ex:
             print(f"  WARN source {t}:{arg[:30]} failed: {ex}")   # soft-fail per source
+            return []
+    items = []
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        for res in pool.map(_one, sources):
+            items += res
 
     # Per source visibility:
     from collections import Counter

@@ -56,10 +56,12 @@ fit any view (fewer than 3 data points), use a stat or plain text instead of a c
 CAPTION_SHAPE = """CAPTION SHAPE (use exactly this structure, with blank lines between blocks):
 Line 1: the hook, max 12 words, must fit in the first 140 characters (the mobile 'see more' cut).
   It must create tension or surprise. Never open with 'In today's...' or a question you answer at once.
-Line 2: one line of context (why this matters now).
-Then 3 to 5 key points, each on its own line starting with '→ ', each max 18 words,
-each with a number + its reference point where possible.
-Then one line: the 'so what' takeaway (your sharp opinion).
+Line 2: the spark, ONE line at most: what everyone is talking about / saying.
+Line 3: the turn into Tanya's dig, e.g. 'But here's what's underneath.' or 'I went through the numbers.'
+Then 3 to 5 layers of the teardown, each on its own line starting with '→ ', each max 18 words.
+  Go deeper with each line (surface -> how it really works -> the money -> what it means),
+  with a number + its reference point where possible. These are HER findings, not news recap.
+Then one line: 'My read:' + the sharp conclusion that most coverage misses.
 Then one line: a SPECIFIC question that names the topic and invites experience
   ('Which Indian bank do you think copies this first?'), never 'Thoughts?' or 'Agree?'.
 Then 0-2 niche hashtags. No links in the caption.
@@ -79,7 +81,8 @@ PLAYBOOKS = {
         "use_when": "there are 4+ real numbers that together explain a market move",
         "structure": """PLAYBOOK = DATA STORY ('the numbers behind the headline'), 6-8 slides:
 1. cover: hook built on the most surprising number; kicker = the topic.
-2-4. one content slide per number: header = what the number means, stat = the number
+2. content 'What everyone sees': the headline story, one slide only.
+3-4. one content slide per number: header = what the number means, stat = the number
      with its 'compare', 2 bullets = why it happened / what it changes.
 5. ONE chart slide that shows the trend or gap (only with 3+ real data points).
 6. content slide 'What this means for you': 3 bullets, practical.
@@ -98,13 +101,37 @@ N+2. summary slide: header 'The whole framework', bullets = every step in max 6 
      (this is the slide people screenshot; keep up to 5 bullets here).
 last. cta: 'Save this for your next ___' + a specific question.""",
     },
+    "teardown": {
+        "medium": "carousel",
+        "goal": "saves + 'never thought of it this way' comments",
+        "use_when": "one company, product, deal or trend can be opened up layer by layer",
+        "structure": """PLAYBOOK = TEARDOWN ('let's open this up'), 6-8 slides:
+1. cover: the surprising claim; kicker = 'TEARDOWN' or the company name; subtitle hints at the hidden layer.
+2. content 'What everyone sees': the surface story in plain words (the news, ONE slide only).
+3-5. one content slide per layer underneath, each going deeper:
+     how it really works -> who pays and who earns -> what has to stay true for it to work.
+     Use a 'stat' with a 'compare' wherever a real number proves the layer.
+6. content 'My read': Tanya's conclusion that most coverage misses (2-3 bullets).
+7. cta: 'What should I tear down next?' style question + 'Save this'.""",
+    },
+    "lateral-take": {
+        "medium": "text",
+        "goal": "comments + reposts (fresh, surprising link)",
+        "use_when": "a trending keyword or non-business story hides a business or money lesson",
+        "structure": """PLAYBOOK = LATERAL TAKE (text only):
+Hook: the unexpected link ('Everyone's watching X. I was looking at the money behind it.').
+One line: what the trend is (the spark, keep it short).
+3-4 '→' lines: the business mechanics underneath, each with a real fact where possible.
+One line: the pattern it reveals, and where else the same pattern shows up.
+'My read:' + conclusion, then a specific question.""",
+    },
     "contrarian-take": {
         "medium": "text",
         "goal": "comments + debate",
         "use_when": "there is a popular belief that the data or logic contradicts",
         "structure": """PLAYBOOK = CONTRARIAN TAKE (text only):
 Hook: state the popular belief, then flip it ('Everyone says X. The numbers say Y.').
-Context line: the news that makes this timely.
+Context line: the news that sparked it, ONE short line, then turn to your own read.
 3-4 '→' receipts: each one real fact/number with its reference point.
 One line naming who loses and who wins if you're right.
 Close with a specific question that invites people to disagree with evidence.""",
@@ -119,7 +146,7 @@ as three '→' lines (what happened, why, what's next), then takeaway + specific
     },
 }
 
-DEFAULT_PLAYBOOK = {"carousel": "data-story", "text": "contrarian-take", "chart": "one-chart"}
+DEFAULT_PLAYBOOK = {"carousel": "teardown", "text": "lateral-take", "chart": "one-chart"}
 
 
 def playbook_menu():
@@ -325,7 +352,9 @@ def write_post(angle):
     user = f"""Angle: {angle['headline']} 
 Domain: {angle.get('domain','?')} | Hook: {angle.get('hook_type','?')} 
 Data hook: {angle.get('data_hook','?')} 
-Why now (real trend): {angle.get('why_now','?')}
+Why now (the spark, NOT the content): {angle.get('why_now','?')}
+Everyone says (the obvious take to move past): {angle.get('everyone_says','?')}
+My read (Tanya's deeper layer, the heart of the post): {angle.get('my_read','?')}
 """
 
     # CACHE BUSTER: Force the model to treat this as a brand new request
@@ -377,7 +406,7 @@ EXPECTED JSON SCHEMA:
                  "If a specific slide count is requested, produce EXACTLY that many "
                  "(never fewer than 3, never more than 9).\n")
 
-    wrapper = chat_json(system_write(), user, temperature=0.7, role="creative")
+    wrapper = chat_json(system_write(), user, temperature=0.7, role="creative", allow_slow=True)
     from src.llm import label as _llm_label
     written_by = _llm_label()
     

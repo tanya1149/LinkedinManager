@@ -22,6 +22,13 @@ LinkedIn blocks direct scraping of posts, so this teardown uses published third-
 
 ## FOR ANGLES
 
+**This is Tanya's teardown, not a newsletter.** News and trending keywords are only the spark. The post is about what she finds when she goes one or two layers deeper than everyone else. A follower should think "I haven't seen anyone explain it like this."
+
+- Any trending keyword can be the starting point, even outside business: a cricket match, a film release, a weather alert, a festival sale. Ask "what is the business or money story hiding under this?"
+- Do not retell the news. If a business newsletter (Economic Times, Mint, Inc42, Finshots) would publish the same take, it is not an angle.
+- Every idea names the obvious take ("everyone says") and the deeper layer Tanya pulls out ("my read"). The two must be clearly different.
+- Teardown questions that find the deeper layer: How does this actually make money? Who pays, and who quietly loses? What has to be true for this to work? What did the coverage leave out? What is this really a symptom of? Where have we seen this exact pattern before?
+
 An angle is a claim, not a topic. "UPI growth" is a topic. "UPI's free ride ends in 2027, and small merchants will pay first" is an angle.
 
 Use one of these angle archetypes for every idea:
@@ -34,8 +41,11 @@ Use one of these angle archetypes for every idea:
 - **India versus the world**: put an Indian metric next to a global peer (US, China, Indonesia) so the reader sees the gap or the lead.
 - **Myth versus data**: a belief the audience holds, tested against real numbers.
 - **The decision framework**: how a real company or investor made a hard call, turned into steps the reader can reuse.
+- **The business behind the buzz**: a trending keyword with no obvious business link (a match, a film, a viral app, a weather event), and the money machine underneath it.
+- **The teardown**: pick one company, product or deal and open it up layer by layer: what it looks like, how it really works, how it makes money, what could break it.
+- **Same pattern, different place**: connect this week's story to an older story or another industry that followed the same pattern, and say what happens next.
 
-Every angle must pass five tests. Score each from 1 to 5 and reject the angle if any score is below 3:
+Every angle must pass seven tests. Score each from 1 to 5 and reject the angle if any score is below 3:
 
 1. **Specific**: names a company, person, policy or number. No "companies", "experts" or "the market".
 2. **Arguable**: a smart reader could disagree. If everyone already agrees, it is not an angle.
@@ -43,6 +53,7 @@ Every angle must pass five tests. Score each from 1 to 5 and reject the angle if
 4. **Supportable**: the claim can be backed with public, checkable numbers from this week's news or well-known reports.
 5. **Fresh**: goes beyond the headline. Repeating the news is a score of 1.
 6. **Simple**: someone who has never worked in business understands the headline at once. "Mailchimp's sale slashes the SaaS M&A price ceiling" fails. "Intuit paid $12 billion for Mailchimp. It just sold for $3.7 billion" passes.
+7. **Not a newsletter**: the take would NOT appear as-is in a business newsletter or news summary. Retelling the news scores 1; an original teardown or an unexpected link scores 5.
 
 Never propose these:
 
@@ -51,8 +62,17 @@ Never propose these:
 - Generic career advice with no news hook.
 - Feature-launch reporting with no second-order take.
 - A list of statistics with no thesis.
+- A summary of what happened this week, however well written.
 
 ## FOR WRITING
+
+**Write as Tanya tearing it down, not as a news summary.**
+
+- The news gets ONE line at most, as the starting point ("Everyone's talking about X."). Never more than 20% of the post.
+- Then show the dig: "But here's what's underneath." / "I went through the numbers." / "Let's open this up." The reader should see HOW she thinks, layer by layer: the surface, how it really works, the money, what it means.
+- Use "I" and "my read" for her analysis and opinions. Only describe research she really did: reading public reports, filings, prices or the articles in the fact sheet. Never invent interviews, private conversations, job experiences or insider details.
+- Put "what everyone says" next to "what I found" at least once, so followers can see this is different from the usual coverage.
+- End with her conclusion and a question, not with a news update.
 
 **The mom test comes first.** The niche stays sharp, but the language must be simple. A smart adult who has never worked in business should understand every line in one read and be able to explain it to a friend.
 

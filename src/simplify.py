@@ -157,12 +157,23 @@ def mom_test(deck):
     if long_ratio > 0.06:
         issues.append(f"too many long words ({', '.join(sorted(set(long_words))[:6])}); use shorter everyday words")
 
+    # newsletter check: is this a news recap, or Tanya's own teardown?
+    cap_lines = [l.strip() for l in deck.get("caption", "").splitlines() if len(l.split()) >= 4]
+    news_words = r"\b(announced|reported|said|says|according to|launched|raised|unveiled|revealed|statement|told reporters)\b"
+    voice_words = r"\b(I|I'm|I've|my read|my take|here's what|underneath|the real|what nobody|most coverage|everyone (is|'s) (saying|talking)|let's open|look closer|dig)\b"
+    news_lines = sum(1 for l in cap_lines if re.search(news_words, l, re.I))
+    has_voice = bool(re.search(voice_words, deck.get("caption", ""), re.I))
+    if cap_lines and (news_lines / len(cap_lines) > 0.3 or not has_voice):
+        issues.append("reads like a newsletter: keep the news to ONE line, then show Tanya's own dig "
+                      "('here's what's underneath', 'my read:') and what most coverage misses")
+
     brackets = len(re.findall(r"\([^)]{12,}\)", plain))
     if brackets > 3:
         issues.append(f"{brackets} bracket explanations make it clunky; replace words with plain ones and keep at most 2 brackets")
 
     score = 100
     score -= 4 * max(0, brackets - 3)
+    score -= 20 if any(i.startswith("reads like a newsletter") for i in issues) else 0
     score -= 7 * sum(1 for i in issues if i.startswith(("jargon", "short form")))
     score -= max(0, avg_len - 12) * 3
     score -= 4 * len(too_long)
@@ -193,6 +204,9 @@ Rules:
 - Do NOT add, remove or change any number, date or source. Keep every number exactly as written.
 - Keep the same structure, format, slide count and JSON schema. Slide headers stay short.
 - Keep the takeaway line and the closing question in the caption.
+- It must read as Tanya's own teardown, not a news summary: news in ONE line at most, then her
+  dig and 'My read:'. Only describe research she really did (reading the public sources);
+  never invent interviews, conversations or job experiences.
 - In carousels, a slide 'stat.compare' is plain text without a leading 'vs'.
 - A bullet 'detail' is a short supporting fact in plain words, NEVER a source name.
   Sources go only in the slide's 'source' field and in brackets in the caption.

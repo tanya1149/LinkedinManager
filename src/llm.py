@@ -62,6 +62,8 @@ PROVIDERS = {
         # free tier is slow (~40s a call) but adds very different model families
         "models": ["mistralai/mistral-large-4-1t-a52b"],
         "reliability": 2,
+        "timeout": 90,             # slow free tier: give up sooner and fail over
+        "slow": True,              # only used where allow_slow=True (post drafts), never for chat replies
     },
     "cloudflare": {
         # needs CLOUDFLARE_ACCOUNT_ID too; free daily allowance of 10,000 "neurons"
@@ -111,9 +113,9 @@ def available():
     return [(p, m) for p in order if p in PROVIDERS and _key(p) for m in _models(p)]
 
 
-def _candidates(role, avoid=None):
+def _candidates(role, avoid=None, allow_slow=False):
     global _turn
-    pool = available()
+    pool = [c for c in available() if allow_slow or not PROVIDERS[c[0]].get("slow")] or available()
     if not pool:
         raise RuntimeError("No LLM provider configured: set LLM_API_KEY (Groq) or another provider key")
     now = time.time()
@@ -170,13 +172,14 @@ def _call(provider, model, system, user, temperature, max_tokens, json_mode=True
         headers.update({"HTTP-Referer": "https://github.com/tanya1149/LinkedinManager",
                         "X-Title": "LinkedIn Manager"})
     url = PROVIDERS[provider]["url"].replace("{CLOUDFLARE_ACCOUNT_ID}", config.get("CLOUDFLARE_ACCOUNT_ID") or "")
-    return requests.post(url, json=body, headers=headers, timeout=180)
+    return requests.post(url, json=body, headers=headers, timeout=PROVIDERS[provider].get("timeout", 150))
 
 
-def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS, role="creative", avoid=None):
+def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS, role="creative", avoid=None,
+              allow_slow=False):
     """Return the model's JSON reply as a dict. Tries providers in turn until one works."""
     errors = []
-    for provider, model in _candidates(role, avoid):
+    for provider, model in _candidates(role, avoid, allow_slow):
         name = f"{provider}/{model}"
         json_mode, effort = True, "medium"
         for attempt in range(3):
@@ -223,7 +226,7 @@ def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS, role="creati
             print(f"  LLM all providers busy, waiting {wait:.0f}s")
             time.sleep(wait + 1)
             _cooldown.clear()
-            return chat_json(system, user, temperature, max_tokens, "_final", avoid)
+            return chat_json(system, user, temperature, max_tokens, "_final", avoid, allow_slow)
     raise RuntimeError("All LLM providers failed: " + "; ".join(errors[-6:]))
 
 

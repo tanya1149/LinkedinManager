@@ -9,8 +9,9 @@ from src.direction import for_angles
 import difflib, json as _json
 
 ARCHETYPES = ["real-reason", "reversal", "follow-the-money", "second-order",
-              "buried-number", "india-vs-world", "myth-vs-data", "decision-framework"]
-CRITERIA = ["specific", "arguable", "reader_stakes", "supportable", "fresh", "simple"]
+              "buried-number", "india-vs-world", "myth-vs-data", "decision-framework",
+              "business-behind-the-buzz", "teardown", "same-pattern-different-place"]
+CRITERIA = ["specific", "arguable", "reader_stakes", "supportable", "fresh", "simple", "not_newsletter"]
 MIN_SCORE = 3          # any criterion below this -> angle rejected
 
 
@@ -36,8 +37,14 @@ def _rules():
 {for_angles()}
 
 Output rules:
-- Each angle MUST be anchored in a REAL trend headline or backlog idea below ('why_now').
-  Never invent news. Quote the headline you used.
+- Each angle MUST start from a REAL headline, trending search or backlog idea below ('why_now').
+  Never invent news. But the news is only the SPARK: a trending keyword can lead anywhere,
+  as long as the deeper story is real and checkable.
+- Mix it up: at least one angle should start from a 'Trending search' or a non-business
+  headline and find the business story underneath it.
+- everyone_says: the obvious take most coverage already gives (one line).
+- my_read: the deeper layer Tanya pulls out that most coverage misses (one line). Must clearly
+  differ from everyone_says.
 - PRIORITIZE backlog ideas that fit a current trend; fill the rest from trends.
 - Use DIFFERENT archetypes, genres and playbooks across the angles.
 - archetype: one of {ARCHETYPES}
@@ -45,8 +52,8 @@ Output rules:
 - treatment: one of {get_treatments()}
 - playbook: the ONE that best fits the angle:
 {playbook_menu()}
-- format: the playbook's medium (data-story/framework -> carousel, contrarian-take -> text,
-  one-chart -> chart), or stat-card for one striking number.
+- format: the playbook's medium (teardown/data-story/framework -> carousel,
+  lateral-take/contrarian-take -> text, one-chart -> chart), or stat-card for one striking number.
 - reader_stakes: one line on what changes for the reader (job, money, startup, investing).
 - search_terms: 2-4 SHORT keywords (1-2 words each) to find news on this angle; the FIRST must be
   the main named entity (e.g. ['Anthropic', 'IPO'], ['Rapido', 'bike taxi']).
@@ -95,7 +102,8 @@ Return JSON with EXACTLY {n} distinct angles:
 "theme_signature":"6-8 words","why_now":"the real headline this is anchored in",
 "data_hook":"the specific public number/fact the angle rests on (with source)",
 "reader_stakes":"what changes for the reader","search_terms":["entity","keyword"],
-"playbook":"data-story|framework|contrarian-take|one-chart",
+"everyone_says":"the obvious take in the coverage","my_read":"the deeper layer Tanya pulls out",
+"playbook":"teardown|lateral-take|data-story|framework|contrarian-take|one-chart",
 "format":"text|stat-card|chart|carousel","source_type":"backlog|trend"}}]}}"""
 
 
@@ -104,12 +112,15 @@ def critique(angles, avoid=None):
     generic headlines into sharper claims. Returns angles with 'scores' + 'score'."""
     if not angles:
         return []
-    listing = "\n".join(f"{i}. {a.get('headline')} | stakes: {a.get('reader_stakes','')} | "
+    listing = "\n".join(f"{i}. {a.get('headline')} | everyone says: {a.get('everyone_says','')} | "
+                        f"my read: {a.get('my_read','')} | stakes: {a.get('reader_stakes','')} | "
                         f"data: {a.get('data_hook','')} | why_now: {a.get('why_now','')}"
                         for i, a in enumerate(angles))
     user = f"""You are a harsh editor of a top LinkedIn business newsletter. Score each angle
-1-5 on: specific, arguable, reader_stakes, supportable, fresh, simple (definitions below;
-'simple' = someone who has never worked in business understands the headline at once).
+1-5 on: specific, arguable, reader_stakes, supportable, fresh, simple, not_newsletter
+(definitions below; 'simple' = someone who has never worked in business understands the headline
+at once; 'not_newsletter' = this take would NOT appear in a business newsletter or news summary,
+and 'my read' is clearly deeper than 'everyone says').
 Be strict: a news summary scores 1 on 'fresh'; 'X is the future' scores 1 on 'arguable'.
 Then write 'sharper_headline': the same idea as a punchier, more specific claim (max 14 words).
 
@@ -119,7 +130,7 @@ ANGLES:
 {listing}
 
 Return JSON: {{"reviews":[{{"i":0,"specific":1,"arguable":1,"reader_stakes":1,
-"supportable":1,"fresh":1,"simple":1,"sharper_headline":"...","weakness":"one line"}}]}}
+"supportable":1,"fresh":1,"simple":1,"not_newsletter":1,"sharper_headline":"...","weakness":"one line"}}]}}
 The sharper_headline must use everyday words (no jargon or unexplained short forms)."""
     try:
         # the critic is a different provider from the one that pitched, when possible
