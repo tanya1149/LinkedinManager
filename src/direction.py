@@ -20,12 +20,21 @@ def _sections():
     return _cache
 
 
+def _standing(scope):
+    try:
+        from src.guidelines import as_text
+        return as_text(scope)
+    except Exception:
+        return ""
+
+
 def for_angles():
-    return _sections().get("FOR ANGLES", "")
+    return (_sections().get("FOR ANGLES", "") + "\n\n" + _standing("angles")).strip()
 
 
 def for_writing():
-    return _sections().get("FOR WRITING", "")
+    w = _sections().get("FOR WRITING", "")
+    return (w + "\n\n" + _standing("writing") + "\n\n" + _standing("visuals")).strip()
 
 
 if __name__ == "__main__":

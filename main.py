@@ -134,6 +134,13 @@ def telegram_webhook(request):
                 tg_send("♻️ Restarting this topic with a clean draft — back shortly.")
             return ("", 200)
 
+        # ---------------- PLAIN-ENGLISH UNDERSTANDING ----------------
+        # Free-form replies go through the AI: it works out the action (pick / approve /
+        # revise / reject / new), and saves any "from now on..." preference as a standing rule.
+        text, cmd = _understand(text, cmd)
+        if text is None:
+            return ("", 200)
+
         # ---------------- NORMAL GATE FLOW ----------------
 
         # Batch-of-3 sets take priority — checked before the single-item gates.
