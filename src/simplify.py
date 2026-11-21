@@ -209,7 +209,7 @@ def simplify(deck, angle=None, chat_json=None, system=""):
         if result["passed"]:
             break
         print(f"  mom test: {result['score']}/100, simplifying (pass {attempt + 1})")
-        meta = {k: deck[k] for k in deck if k.startswith("_") or k in ("format", "playbook", "sources", "fact_summary")}
+        meta = {k: deck[k] for k in deck if k.startswith("_") or k in ("format", "playbook", "sources", "fact_summary", "written_by")}
         body = {k: v for k, v in deck.items() if k not in meta}
         user = f"""{SIMPLIFY_RULES}
 
@@ -221,7 +221,7 @@ DRAFT (JSON):
 
 Return JSON: {{"post": {{...the full rewritten post, same schema...}}}}"""
         try:
-            new = chat_json(system, user, temperature=0.4).get("post")
+            new = chat_json(system, user, temperature=0.4, role="strict").get("post")
         except Exception as ex:
             print(f"  WARN simplify pass failed: {ex}")
             break

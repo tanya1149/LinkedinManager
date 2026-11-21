@@ -199,7 +199,7 @@ Rules:
 Return JSON: {{"facts":[{{"claim":"plain-English fact, max 20 words","value":"...","unit":"...",
 "period":"...","attributed_to":"...","quote":"..."}}]}}"""
     try:
-        facts = chat_json("You extract facts verbatim. Never paraphrase quotes.", user,
+        facts = chat_json("You extract facts verbatim. Never paraphrase quotes.", user, role="strict",
                           temperature=0).get("facts", [])
     except Exception as ex:
         print(f"  WARN fact extraction failed for {article['publisher']}: {ex}")

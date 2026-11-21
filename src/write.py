@@ -287,7 +287,7 @@ def _repair_unverified_numbers(deck, angle, fmt):
     if not bad:
         return deck
     print(f"  repair: removing unverified numbers {bad}")
-    keep = {k: deck[k] for k in ("format", "playbook", "sources") if k in deck}
+    keep = {k: deck[k] for k in ("format", "playbook", "sources", "written_by", "mom_test") if k in deck}
     user = f"""This LinkedIn post draft uses numbers that are NOT in the verified fact sheet:
 {', '.join(bad)}
 
@@ -303,7 +303,7 @@ Return the full corrected post as JSON in the same schema: {{"post": {{...}}}}
 DRAFT:
 {json.dumps({k: v for k, v in deck.items() if not k.startswith('_')}, ensure_ascii=False)}"""
     try:
-        fixed = chat_json(system_write(), user, temperature=0.3).get("post")
+        fixed = chat_json(system_write(), user, temperature=0.3, role="strict").get("post")
     except Exception as ex:
         print(f"  WARN repair pass failed: {ex}")
         fixed = None
@@ -377,7 +377,9 @@ EXPECTED JSON SCHEMA:
                  "If a specific slide count is requested, produce EXACTLY that many "
                  "(never fewer than 3, never more than 9).\n")
 
-    wrapper = chat_json(system_write(), user, temperature=0.6)
+    wrapper = chat_json(system_write(), user, temperature=0.7, role="creative")
+    from src.llm import label as _llm_label
+    written_by = _llm_label()
     
     # --- DEFENSE: Unwrap if the LLM accidentally returns a list [ {..} ] ---
     if isinstance(wrapper, list) and len(wrapper) > 0:
@@ -394,6 +396,7 @@ EXPECTED JSON SCHEMA:
     deck = wrapper.get("post", {})
     deck["format"] = fmt  # enforce, in case the model omits it
     deck["playbook"] = playbook
+    deck["written_by"] = written_by
     res = angle.get("research") or {}
     deck["sources"] = res.get("sources", [])[:10]
     deck = sanitize(deck)

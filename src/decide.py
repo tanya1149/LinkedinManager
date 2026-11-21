@@ -1,7 +1,8 @@
 from src.voice import system_decide, get_genres, get_treatments
 from src import sheets, ledger
 from src.trends import get_trends
-from src.llm import chat_json
+from src.llm import chat_json, available, label
+from src import llm as _llm
 from src import style
 from src.write import playbook_menu
 from src.direction import for_angles
@@ -98,7 +99,7 @@ Return JSON with EXACTLY {n} distinct angles:
 "format":"text|stat-card|chart|carousel","source_type":"backlog|trend"}}]}}"""
 
 
-def critique(angles):
+def critique(angles, avoid=None):
     """Second pass: a strict editor scores each angle on the five tests and rewrites
     generic headlines into sharper claims. Returns angles with 'scores' + 'score'."""
     if not angles:
@@ -121,7 +122,8 @@ Return JSON: {{"reviews":[{{"i":0,"specific":1,"arguable":1,"reader_stakes":1,
 "supportable":1,"fresh":1,"simple":1,"sharper_headline":"...","weakness":"one line"}}]}}
 The sharper_headline must use everyday words (no jargon or unexplained short forms)."""
     try:
-        out = chat_json(system_decide(), user, temperature=0.2).get("reviews", [])
+        # the critic is a different provider from the one that pitched, when possible
+        out = chat_json(system_decide(), user, temperature=0.2, role="strict", avoid=avoid).get("reviews", [])
     except Exception as ex:
         print(f"  WARN critic pass failed, keeping unscored angles: {ex}")
         return angles
@@ -173,11 +175,25 @@ def decide(trends=None, recent_themes=None, last_genre=None,
     # If too few survive, run one more round rather than padding with weak angles.
     kept, dropped, seen = [], [], set()
     for attempt in range(2):
-        raw = chat_json(system_decide(), build_prompt(trends, recent_themes + [a.get("theme_signature", "") for a in kept],
-                                                      learnings, backlog, n=n + 3))
-        fresh = [a for a in raw.get("angles", []) if a.get("headline") not in seen]
+        # ENSEMBLE: when 2+ AI providers are set up, two DIFFERENT models each pitch ideas.
+        # Different models notice different stories, which is where the variety comes from.
+        prompt = build_prompt(trends, recent_themes + [a.get("theme_signature", "") for a in kept],
+                              learnings, backlog, n=n + 2)
+        pitches, writers = [], []
+        for i in range(2 if len(available()) >= 2 else 1):
+            try:
+                raw = chat_json(system_decide(), prompt, temperature=0.8, role="creative")
+            except Exception as ex:
+                print(f"  WARN angle generation failed: {ex}")
+                continue
+            writers.append(_llm.LAST.get("provider"))   # creative rotation gives the 2nd pitch to another model
+            for a in raw.get("angles", []):
+                a["pitched_by"] = label()
+                pitches.append(a)
+        fresh = [a for a in pitches if a.get("headline") not in seen]
         seen.update(a.get("headline") for a in fresh)
-        for a in sorted(critique(fresh), key=lambda a: a.get("score", 0), reverse=True):
+        for a in sorted(critique(fresh, avoid=writers[0] if writers else None),
+                        key=lambda a: a.get("score", 0), reverse=True):
             ok, why = _guard_pass(a, recent_themes, last_genre)
             (kept if ok else dropped).append(a if ok else (a, why))
         if len(kept) >= n:

@@ -91,6 +91,8 @@ def send_gate2(item):
     header = f"📝 GATE 2 — Final Post  (#{item['id']})  [{deck.get('format')}]"
     tg_send(f"{header}\n\nCAPTION:\n{deck.get('caption','')}"
             + ("\n\n(visual below)" if has_visual else ""))
+    if deck.get("written_by"):
+        tg_send(f"✍️ Drafted by {deck['written_by']} · reply with changes to redraft (the redraft may use a different AI model)")
     mt = deck.get("mom_test") or {}
     if mt:
         verdict = "✅ passes" if mt.get("score", 0) >= 75 else "⚠️ still hard to read"
