@@ -58,6 +58,44 @@ def _already_processed(update_id):
     return False
 
 
+def _understand(text, cmd):
+    """Free-form replies -> a simple gate command (pick / ok / no / feedback), and any
+    'from now on...' preference saved as a standing rule. Returns (None, None) if fully handled."""
+    from src.intent import understand, to_command
+    from src import guidelines
+    pending_set = state.pending_set_or_confirm()
+    item = None if pending_set else pending_item()
+    if pending_set:
+        stage = pending_set["stage"]
+        n = len(pending_set.get("candidates", []))
+        ctx = "Options:\n" + "\n".join(f"{i+1}. {a.get('headline','')}"
+                                        for i, a in enumerate(pending_set.get("candidates", [])))
+    elif item:
+        stage = "drafted" if str(item.get("stage", "")).startswith("drafted") else "await_confirm"
+        n = 0
+        ctx = "Current draft starts: " + str((item.get("deck") or {}).get("caption", ""))[:300]
+    else:
+        stage, n, ctx = "idle", 0, ""
+    intent = understand(text, stage, n, ctx)
+    if intent.get("action") == "simple":
+        return text, cmd
+    if intent.get("guideline"):
+        guidelines.add(intent["guideline"], intent.get("scope") or "all", text)
+        tg_send(f"📌 Saved for all future posts ({intent.get('scope') or 'all'}):\n{intent['guideline']}")
+    if intent.get("action") == "new" and stage == "idle":
+        trigger("job1"); tg_send("🆕 Fetching fresh topics — back in a few minutes.")
+        return None, None
+    new_text = to_command(intent, stage) if stage != "idle" else None
+    if new_text is None:
+        if not intent.get("guideline"):
+            tg_send(intent.get("reply") or ("Which number? Reply e.g. '2' or '2 but make it about X'."
+                                            if stage == "proposed_set" else "Got it."))
+        return None, None
+    if intent.get("reply"):
+        tg_send("🤖 " + intent["reply"])
+    return new_text, new_text.strip().lower()
+
+
 @functions_framework.http
 def telegram_webhook(request):
     print("🚨 ALERT: Webhook was triggered by a message!", flush=True)
