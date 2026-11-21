@@ -20,10 +20,30 @@ def _client():
     return gspread.authorize(creds)
 
 
+_BOOK = None
+
 def _book():
-    sid = config.get("GOOGLE_SHEETS_ID")
-    assert sid, "Set GOOGLE_SHEETS_ID in .env"
-    return _client().open_by_key(sid)
+    """One connection per process (each open_by_key used to cost a quota read)."""
+    global _BOOK
+    if _BOOK is None:
+        sid = config.get("GOOGLE_SHEETS_ID")
+        assert sid, "Set GOOGLE_SHEETS_ID in .env"
+        _BOOK = _client().open_by_key(sid)
+    return _BOOK
+
+
+def _retry(fn, *a, **kw):
+    """Google allows 60 reads/min. On a quota error wait and try again instead of failing."""
+    import time
+    for attempt in range(4):
+        try:
+            return fn(*a, **kw)
+        except gspread.exceptions.APIError as ex:
+            if "429" in str(ex) or "Quota exceeded" in str(ex):
+                time.sleep(8 * (attempt + 1))
+                continue
+            raise
+    return fn(*a, **kw)
 
 # ---- reads ----
 def get_published():
@@ -83,34 +103,52 @@ def sync_to_ledger():
 
 import json as _json
 
+_WS = {}
+_STATE = {"t": 0, "rows": None}     # cached copy of the State tab, refreshed every few seconds
+STATE_TTL = 4
+
 def _state_ws():
-    return _book().worksheet("State")
+    if "State" not in _WS:
+        _WS["State"] = _retry(_book().worksheet, "State")
+    return _WS["State"]
+
+def _state_rows(force=False):
+    """All State rows in ONE read, reused for a few seconds. A Telegram reply used to read the
+    whole tab 6-10 times, which hit Google's 60-reads-per-minute limit."""
+    import time
+    if force or _STATE["rows"] is None or time.time() - _STATE["t"] > STATE_TTL:
+        _STATE["rows"] = _retry(_state_ws().get_all_values)
+        _STATE["t"] = time.time()
+    return _STATE["rows"]
+
+def _state_invalidate():
+    _STATE["rows"] = None
 
 def state_get(item_id):
-    ws = _state_ws()
-    cell = ws.find(item_id, in_column=1)   # search id column
-    if not cell:
-        return None
-    data = ws.cell(cell.row, 4).value
-    return _json.loads(data) if data else None
+    for r in _state_rows()[1:]:
+        if r and r[0] == item_id:
+            return _json.loads(r[3]) if len(r) > 3 and r[3] else None
+    return None
 
 def state_put(item):
     """Insert or update a single item row (last-write-wins)."""
     ws = _state_ws()
     row = [item["id"], item["stage"], str(item.get("updated", "")),
            _json.dumps(item, ensure_ascii=False)]
-    cell = ws.find(item["id"], in_column=1)
-    if cell:
-        ws.update(f"A{cell.row}:D{cell.row}", [row], value_input_option="RAW")
+    rows = _state_rows()
+    idx = next((i for i, r in enumerate(rows) if r and r[0] == item["id"]), None)
+    if idx is not None:
+        _retry(ws.update, f"A{idx + 1}:D{idx + 1}", [row], value_input_option="RAW")
+        rows[idx] = row                      # keep the cache in step with the sheet
     else:
-        ws.append_row(row, value_input_option="RAW")
+        _retry(ws.append_row, row, value_input_option="RAW")
+        _state_invalidate()
 
 def state_list_by_stage(stage):
-    ws = _state_ws()
     out = []
-    for r in ws.get_all_records():           # skips header
-        if r.get("stage") == stage and r.get("data"):
-            out.append(_json.loads(r["data"]))
+    for r in _state_rows()[1:]:
+        if len(r) > 3 and r[1] == stage and r[3]:
+            out.append(_json.loads(r[3]))
     return sorted(out, key=lambda x: x.get("created", 0))
 
 from googleapiclient.discovery import build as _build

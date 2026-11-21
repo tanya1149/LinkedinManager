@@ -201,7 +201,10 @@ Rules:
 Return JSON: {{"facts":[{{"claim":"plain-English fact, max 20 words","value":"...","unit":"...",
 "period":"...","attributed_to":"...","surprise":3,"quote":"..."}}]}}"""
     try:
-        facts = chat_json("You extract facts verbatim. Never paraphrase quotes.", user, role="strict",
+        # "creative" rotation = spread these calls over all providers (each checks its own
+        # quotes, and code verifies every quote, so accuracy doesn't depend on the model)
+        facts = chat_json("You extract facts verbatim. Never paraphrase quotes.", user, role="creative",
+                          effort="low",
                           temperature=0).get("facts", [])
     except Exception as ex:
         print(f"  WARN fact extraction failed for {article['publisher']}: {ex}")
@@ -294,13 +297,20 @@ def _wiki_text(title):
 def research(angle, max_articles=MAX_ARTICLES):
     t0 = time.time()
     articles = find_articles(angle, max_articles) + wiki_background(angle)
-    used, facts = [], []
-    for a in articles:
+    # download + extract all articles AT THE SAME TIME, spread across every AI provider
+    from concurrent.futures import ThreadPoolExecutor
+    def _one(a):
         text = _wiki_text(a["title"]) if a["tier"] == "background" else fetch_text(a["url"])
         if len(text) < MIN_TEXT_CHARS:
-            continue                     # paywalled / blocked / empty
-        used.append(a)
-        facts += extract_facts(a, text, angle)
+            return a, None               # paywalled / blocked / empty
+        return a, extract_facts(a, text, angle)
+    used, facts = [], []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for a, got in pool.map(_one, articles):
+            if got is None:
+                continue
+            used.append(a)
+            facts += got
     facts = corroborate(facts)[:15]
     n_ver = sum(f["status"] == "verified" for f in facts)
     print(f"  research: {len(articles)} found, {len(used)} read, {len(facts)} facts "
