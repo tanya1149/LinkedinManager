@@ -25,7 +25,7 @@ def _locked():
     return None
 
 
-def run(top_n=3, force_backlog_contains=None):
+def run(top_n=5, force_backlog_contains=None):
     reason = _locked()
     if reason:
         print(f"job1 SKIPPED — {reason}")

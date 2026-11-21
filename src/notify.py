@@ -47,12 +47,15 @@ def send_gate1(item):
 
 
 def send_gate1_set(s):
-    lines = [f"📋 GATE 1 — Pick a topic  (set #{s['id']})\n"]
+    lines = [f"📋 GATE 1 — Strategist's top {len(s['candidates'])}, in priority order  (set #{s['id']})\n"]
     for i, a in enumerate(s["candidates"], 1):
         lines.append(
             f"{i}. {a['headline']}\n"
-            f"   {a.get('genre')} · {a.get('treatment')} · {a.get('playbook') or a.get('format')}\n"
-            f"   why: {a.get('why_now','')[:80]}\n")
+            f"   {a.get('playbook') or a.get('format')} · {a.get('genre')}\n"
+            + (f"   🧠 why for you: {a['why_for_you']}\n" if a.get("why_for_you") else "")
+            + (f"   🔄 {a['rotation']}\n" if a.get("rotation") else "")
+            + (f"   my read: {a.get('my_read','')[:110]}\n" if a.get("my_read") else "")
+            + f"   spark: {a.get('why_now','')[:70]}\n")
     lines.append("Reply: a number (e.g. 2) to pick · '2 <changes>' to pick & revise · "
                  "'no' to reject all.")
     tg_send("\n".join(lines))

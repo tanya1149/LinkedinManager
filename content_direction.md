@@ -66,6 +66,13 @@ Never propose these:
 
 ## FOR WRITING
 
+**Sell Tanya without selling.** She is a sharp marketer, not a nerd. The best marketing doesn't feel like marketing: the reader just thinks "I didn't know that" and "I should follow her". Every post should leave the reader with one fact they will repeat to a friend.
+
+- Lead with the least-known fact in the fact sheet, not the headline number everyone has already seen.
+- The first line must stop a mindless scroller. Use a proven hook pattern (curiosity gap, surprising contrast, odd precise number, "nobody is talking about", before/after). Max 12 words, everyday words, no jargon, no question.
+- Zero mental load: the reader never has to search, calculate or decode anything.
+- Stories and people beat statistics. Use a number only when it makes the story land harder.
+
 **Write as Tanya tearing it down, not as a news summary.**
 
 - The news gets ONE line at most, as the starting point ("Everyone's talking about X."). Never more than 20% of the post.

@@ -404,33 +404,45 @@ def render_chart(spec, mode="A", outpath="data/output/chart.png", size="square",
 
 def render_stat_card(card, mode="A", outpath="data/output/stat_card.png"):
     """
-    card fields: big_stat, label, context, source,
-                 compare (optional): {"value":"$1.2T","label":"Apple, 2020"} -> reference point
+    Portrait 1080x1350 "hook card" (4:5 takes the most room in the LinkedIn feed).
+    Editorial layout: hook headline -> one huge number -> what it is -> 'vs' reference -> so-what.
+    card fields: headline, big_stat, label, compare {value, label}, context, source
     """
     os.makedirs(os.path.dirname(outpath) or ".", exist_ok=True)
     c = get_modes()[mode]
-    fig = plt.figure(figsize=(10.8, 10.8), dpi=100)  # 1080x1080 square
+    W, H = 10.8, 13.5
+    fig = plt.figure(figsize=(W, H), dpi=100)
     fig.patch.set_facecolor(c["bg"])
-    has_cmp = isinstance(card.get("compare"), dict) and card["compare"].get("value")
-    y0 = 0.64 if has_cmp else 0.58
-    fig.text(0.5, y0, card.get("big_stat", ""), color=c["accent"], fontsize=150,
-             ha="center", va="center", fontfamily=HEAD, fontweight="bold")
-    fig.text(0.5, y0 - 0.15, _wrap(card.get("label", ""), 30), color=c["text"], fontsize=36,
-             ha="center", va="center", fontfamily=HEAD, fontweight="bold", linespacing=1.2)
-    y = y0 - 0.27
-    if has_cmp:
-        cmp = card["compare"]
-        fig.text(0.5, y, f"vs  {cmp['value']}  ·  {cmp.get('label', '')}", color=c["sub"],
-                 fontsize=26, ha="center", va="center", fontfamily=BODY, fontweight="semibold")
-        y -= 0.10
+    x0 = 0.08
+    # accent bar + hook headline
+    fig.add_artist(plt.Rectangle((0, 0.985), 1, 0.015, color=c["accent"], transform=fig.transFigure))
+    head = _wrap(card.get("headline", ""), 22)
+    fig.text(x0, 0.92, head, color=c["text"], fontsize=50, fontfamily=HEAD, fontweight="bold",
+             va="top", linespacing=1.1)
+    n_head = head.count("\n") + 1 if head else 0
+    y = 0.92 - n_head * 0.058 - 0.07
+    # the big number
+    fig.text(x0, y, card.get("big_stat", ""), color=c["accent"], fontsize=170, fontfamily=HEAD,
+             fontweight="bold", va="top")
+    y -= 0.19
+    fig.text(x0, y, _wrap(card.get("label", ""), 30), color=c["text"], fontsize=34, fontfamily=BODY,
+             fontweight="bold", va="top", linespacing=1.2)
+    y -= 0.10
+    cmp = card.get("compare") if isinstance(card.get("compare"), dict) else None
+    if cmp and cmp.get("value"):
+        fig.add_artist(plt.Rectangle((x0, y - 0.075), 0.84, 0.085, color=c["card"],
+                                     transform=fig.transFigure))
+        fig.text(x0 + 0.03, y - 0.032, f"vs  {cmp['value']}", color=c["text"], fontsize=30,
+                 fontfamily=HEAD, fontweight="bold", va="center")
+        fig.text(x0 + 0.36, y - 0.032, _wrap(cmp.get("label", ""), 26), color=c["sub"], fontsize=22,
+                 fontfamily=BODY, va="center")
+        y -= 0.13
     if card.get("context"):
-        fig.text(0.5, y, _wrap(card["context"], 44), color=c["sub"], fontsize=24,
-                 ha="center", va="center", fontfamily=BODY, linespacing=1.3)
+        fig.text(x0, y, _wrap(card["context"], 40), color=c["sub"], fontsize=26, fontfamily=BODY,
+                 va="top", linespacing=1.35)
     if card.get("source"):
-        fig.text(0.07, 0.04, f"Source: {card['source']}", color=c["muted"],
-                 fontsize=14, fontfamily=BODY)
-    fig.text(0.93, 0.04, get_signature(), color=c["accent"], fontsize=17, ha="right",
-             fontfamily=BODY)
+        fig.text(x0, 0.035, f"Source: {card['source']}", color=c["muted"], fontsize=15, fontfamily=BODY)
+    fig.text(0.92, 0.035, get_signature(), color=c["accent"], fontsize=18, ha="right", fontfamily=BODY)
     fig.savefig(outpath, facecolor=c["bg"]); plt.close(fig)
     return outpath
 
@@ -460,7 +472,7 @@ if __name__ == "__main__":
         "source": "Illustrative test data"}
     print("chart  ->", render_chart(chart_spec, "A"))
 
-    card = {"big_stat": "$4T", "label": "Nvidia market cap",
+    card = {"headline": "GTA 6 made $3.8B in a day. The wait cost more.", "big_stat": "$4T", "label": "Nvidia market cap",
             "compare": {"value": "$3.5T", "label": "All listed Indian companies"},
             "context": "One chipmaker is now worth more than a whole stock market.",
             "source": "Illustrative test data"}

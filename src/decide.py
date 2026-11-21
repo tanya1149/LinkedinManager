@@ -167,6 +167,66 @@ def _guard_pass(a, recent_themes, last_genre):
     return True, "ok"
 
 
+def _history():
+    """Recent published posts (with any performance columns) for rotation + learning."""
+    try:
+        rows = sheets.get_published()[-12:]
+    except Exception:
+        return "(no history available)"
+    keep = []
+    for r in rows:
+        bits = {k: v for k, v in r.items() if v not in ("", None) and
+                any(w in k.lower() for w in ("date", "genre", "format", "note", "title", "headline",
+                                              "impression", "like", "reaction", "comment", "repost", "save", "view"))}
+        keep.append(bits)
+    return "\n".join(str(b) for b in keep) or "(nothing published yet)"
+
+
+def strategist(candidates, learnings="", n=5):
+    """Tanya's personal-brand strategist: ranks the ideas by how well each builds HER profile
+    (growth & product strategist who decodes the 'why' behind business moves), keeps topics
+    rotating, learns from past performance, and explains each pick."""
+    if not candidates:
+        return []
+    listing = "\n".join(
+        f"{i}. {a.get('headline')} | type: {a.get('archetype')} / {a.get('genre')} / {a.get('playbook')} | "
+        f"my read: {a.get('my_read','')} | score {a.get('score','?')}" for i, a in enumerate(candidates))
+    user = f"""You are Tanya's personal-brand strategist on LinkedIn.
+Tanya: a growth & product strategist who works in revenue marketing. She wants followers to
+think 'she sees what others miss, I should follow her'. She is a sharp marketer, not a nerd.
+Audience: young Indian professionals and founders.
+
+Her recent posts (rotate away from what she posted recently; repeat what performed well):
+{_history()}
+What worked before: {learnings or '(no data yet)'}
+
+CANDIDATE IDEAS:
+{listing}
+
+Pick the {n} best ideas for HER profile right now, in priority order. For each, explain in
+one plain line why it builds her brand, and one line on rotation/timing. Prefer ideas where
+she can reveal something most people don't know. Avoid two picks on the same topic.
+Return JSON: {{"picks":[{{"i":0,"why_for_you":"...","rotation":"...","priority":1}}]}}"""
+    try:
+        out = chat_json(system_decide(), user, temperature=0.3, role="strict").get("picks", [])
+    except Exception as ex:
+        print(f"  WARN strategist failed, using scores: {ex}")
+        return candidates[:n]
+    ranked = []
+    for p in sorted(out, key=lambda x: x.get("priority", 99)):
+        i = p.get("i")
+        if isinstance(i, int) and 0 <= i < len(candidates) and candidates[i] not in ranked:
+            a = candidates[i]
+            a["why_for_you"], a["rotation"] = p.get("why_for_you", ""), p.get("rotation", "")
+            ranked.append(a)
+    for a in candidates:                      # top up if the strategist returned fewer
+        if len(ranked) >= n:
+            break
+        if a not in ranked:
+            ranked.append(a)
+    return ranked[:n]
+
+
 def decide(trends=None, recent_themes=None, last_genre=None,
            learnings=None, backlog=None, use_sheet=True, n=3):
     if use_sheet:
@@ -189,7 +249,7 @@ def decide(trends=None, recent_themes=None, last_genre=None,
         # ENSEMBLE: when 2+ AI providers are set up, two DIFFERENT models each pitch ideas.
         # Different models notice different stories, which is where the variety comes from.
         prompt = build_prompt(trends, recent_themes + [a.get("theme_signature", "") for a in kept],
-                              learnings, backlog, n=n + 2)
+                              learnings, backlog, n=n + 1)
         pitches, writers = [], []
         for i in range(2 if len(available()) >= 2 else 1):
             try:
@@ -212,7 +272,7 @@ def decide(trends=None, recent_themes=None, last_genre=None,
         if attempt == 0:
             print(f"  only {len(kept)} strong angles after round 1; generating more")
     kept.sort(key=lambda a: a.get("score", 0), reverse=True)
-    return kept[:n], dropped
+    return strategist(kept[:n + 4], learnings, n), dropped
 
 
 def revise_angle(angle, feedback_log):

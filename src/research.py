@@ -196,8 +196,10 @@ Rules:
 - 'period' = the date/period the number refers to ('Oct 2026', 'FY26', 'Q2 2026'), or ''.
 - 'attributed_to' = who the article says produced the number (e.g. 'NPCI', 'company filing'), or ''.
 - Skip predictions phrased as opinion unless clearly attributed.
+- 'surprise' 1-5: how few people would already know this (the headline number = 1;
+  a buried detail, history, or hidden cost/link = 5). Prefer extracting surprising facts.
 Return JSON: {{"facts":[{{"claim":"plain-English fact, max 20 words","value":"...","unit":"...",
-"period":"...","attributed_to":"...","quote":"..."}}]}}"""
+"period":"...","attributed_to":"...","surprise":3,"quote":"..."}}]}}"""
     try:
         facts = chat_json("You extract facts verbatim. Never paraphrase quotes.", user, role="strict",
                           temperature=0).get("facts", [])
@@ -248,24 +250,53 @@ def corroborate(facts):
     out = []
     for g in groups:
         domains = sorted({f["domain"] for f in g})
-        official = any(f["tier"] == "official" or f["domain"].endswith(OFFICIAL_DOMAINS) for f in g)
+        official = any(f["tier"] in ("official", "background") or f["domain"].endswith(OFFICIAL_DOMAINS) for f in g)
         lead = dict(g[0])
         lead["sources"] = [{"publisher": f["publisher"], "url": f["url"]} for f in g]
         lead["status"] = "verified" if (len(domains) >= 2 or official) else "single-source"
         out.append(lead)
-    out.sort(key=lambda f: (f["status"] != "verified", -len(f["sources"])))
+    out.sort(key=lambda f: (f["status"] != "verified", -int(f.get("surprise") or 0), -len(f["sources"])))
     return out
 
 
 # ---------------------------------------------------------------------------
 # public entry points
 # ---------------------------------------------------------------------------
+def wiki_background(angle, n=2):
+    """Background pages from Wikipedia (history, business model, past patterns): the
+    lesser-known context that news articles skip."""
+    terms = _terms(angle)
+    if not terms:
+        return []
+    q = " ".join(t for t in (angle.get("search_terms") or terms)[:2])
+    try:
+        r = requests.get("https://en.wikipedia.org/w/api.php", headers=UA, timeout=15, params={
+            "action": "query", "list": "search", "srsearch": q, "srlimit": n, "format": "json"})
+        hits = r.json().get("query", {}).get("search", [])
+    except Exception as ex:
+        print(f"  WARN wikipedia search failed: {ex}")
+        return []
+    return [{"publisher": "Wikipedia", "tier": "background", "title": h["title"],
+             "url": "https://en.wikipedia.org/wiki/" + h["title"].replace(" ", "_"),
+             "domain": "wikipedia.org"} for h in hits]
+
+
+def _wiki_text(title):
+    try:
+        r = requests.get("https://en.wikipedia.org/w/api.php", headers=UA, timeout=15, params={
+            "action": "query", "prop": "extracts", "explaintext": 1, "titles": title, "format": "json"})
+        pages = r.json().get("query", {}).get("pages", {})
+        return next(iter(pages.values()), {}).get("extract", "")
+    except Exception:
+        return ""
+
+
 def research(angle, max_articles=MAX_ARTICLES):
     t0 = time.time()
-    articles = find_articles(angle, max_articles)
+    articles = find_articles(angle, max_articles) + wiki_background(angle)
     used, facts = [], []
     for a in articles:
-        text = fetch_text(a["url"])
+        text = _wiki_text(a["title"]) if a["tier"] == "background" else fetch_text(a["url"])
         if len(text) < MIN_TEXT_CHARS:
             continue                     # paywalled / blocked / empty
         used.append(a)
@@ -290,8 +321,10 @@ def fact_sheet(res):
         pubs = ", ".join(s["publisher"] for s in f["sources"])
         who = f" (data by {f['attributed_to']})" if f.get("attributed_to") else ""
         when = f" [{f['period']}]" if f.get("period") else ""
-        lines.append(f"F{i} [{f['status'].upper()}] {f['claim']} — value: {f['value']}{when}{who} — reported by: {pubs}")
-    return ("FACT SHEET (the ONLY numbers you may use; prefer VERIFIED ones; for SINGLE-SOURCE "
+        tag = " [LESSER-KNOWN]" if int(f.get("surprise") or 0) >= 4 else ""
+        lines.append(f"F{i} [{f['status'].upper()}]{tag} {f['claim']} — value: {f['value']}{when}{who} — reported by: {pubs}")
+    return ("FACT SHEET (the ONLY numbers you may use; prefer VERIFIED ones and BUILD THE POST AROUND "
+            "the LESSER-KNOWN facts, not the headline everyone saw; for SINGLE-SOURCE "
             "numbers name the publisher in the text, e.g. 'per Mint'):\n" + "\n".join(lines))
 
 

@@ -115,7 +115,7 @@ last. cta: 'Save this for your next ___' + a specific question.""",
 7. cta: 'What should I tear down next?' style question + 'Save this'.""",
     },
     "lateral-take": {
-        "medium": "text",
+        "medium": "stat-card",
         "goal": "comments + reposts (fresh, surprising link)",
         "use_when": "a trending keyword or non-business story hides a business or money lesson",
         "structure": """PLAYBOOK = LATERAL TAKE (text only):
@@ -126,7 +126,7 @@ One line: the pattern it reveals, and where else the same pattern shows up.
 'My read:' + conclusion, then a specific question.""",
     },
     "contrarian-take": {
-        "medium": "text",
+        "medium": "stat-card",
         "goal": "comments + debate",
         "use_when": "there is a popular belief that the data or logic contradicts",
         "structure": """PLAYBOOK = CONTRARIAN TAKE (text only):
@@ -146,7 +146,8 @@ as three '→' lines (what happened, why, what's next), then takeaway + specific
     },
 }
 
-DEFAULT_PLAYBOOK = {"carousel": "teardown", "text": "lateral-take", "chart": "one-chart"}
+DEFAULT_PLAYBOOK = {"carousel": "teardown", "text": "lateral-take", "stat-card": "lateral-take",
+                    "chart": "one-chart"}
 
 
 def playbook_menu():
@@ -177,12 +178,13 @@ def get_format_instructions(fmt):
 Return JSON in the 'post' object: {{"format":"text","caption":"<{cap_spec}>"}}
 {common}""",
 
-        "stat-card": f"""Format = STAT-CARD (one striking number as a single 1080x1080 image + caption).
+        "stat-card": f"""Format = STAT-CARD (caption + ONE portrait 1080x1350 image that stops the scroll).
 Pick the single most arresting REAL public stat from the angle, and pair it with a
 comparison number so the reader feels the scale.
 Return JSON in the 'post' object: {{"format":"stat-card","mode":"A or B",
 "caption":"<{cap_spec}>",
-"card":{{"big_stat":"e.g. $4T (max 6 characters)","label":"what it measures (max 6 words)",
+"card":{{"headline":"the hook, max 10 words, same idea as caption line 1",
+"big_stat":"e.g. $4T (max 6 characters)","label":"what it measures (max 6 words)",
 "compare":{{"value":"e.g. $3.5T","label":"the reference point (max 6 words)"}},
 "context":"one sharp line on why it matters (max 14 words)",
 "source":"publisher + year"}}}}
@@ -304,6 +306,57 @@ def apply_emphasis(text):
         return text
     text = re.sub(r"\*\*(.+?)\*\*", lambda m: "".join(_bold_char(c) for c in m.group(1)), text)
     return text.replace("**", "")   # drop any stray/unbalanced markers so none leak to LinkedIn
+
+HOOK_PATTERNS = """Proven hook patterns (pick the best fit; max 12 words; everyday words; no question; no jargon):
+- curiosity gap: hint at a hidden reason without giving it away ('GTA 6 made $3.8B. The real winner isn't Rockstar.')
+- surprising contrast: two facts that shouldn't sit together ('A ₹10 soda is beating Coke in towns Coke built.')
+- odd precise number: a specific, unexpected number ('It took 4,745 days to make $3.8 billion.')
+- nobody-is-talking-about: point at the ignored part ('Everyone saw GTA 6's sales. Nobody saw the wait.')
+- before/after: then vs now in one breath ('In 2013 it took 3 days. In 2026, 24 hours.')
+- the reframe: 'X isn't a Y story. It's a Z story.'"""
+
+
+def _best_hook(deck, angle):
+    """Write 6 hooks with different proven patterns, pick the one a mindless scroller
+    would stop for, and put it on line 1 (and on the cover/card)."""
+    cap = deck.get("caption", "")
+    if not cap:
+        return deck
+    from src.simplify import mom_test
+    user = f"""Post (caption): {cap[:1500]}
+Tanya's angle: {angle.get('my_read','')}
+
+{HOOK_PATTERNS}
+
+Write 6 first lines for this post, each using a DIFFERENT pattern. Imagine someone
+scrolling LinkedIn on autopilot: which line makes them stop and tap 'see more'?
+It must be true to the post (no new numbers beyond those in the caption) and pass the
+mom test (a non-business reader gets it instantly). Then pick the best one.
+Return JSON: {{"hooks":[{{"text":"...","pattern":"..."}}],"best":0,"why":"one line"}}"""
+    try:
+        out = chat_json(system_write(), user, temperature=0.9, role="creative")
+        hooks = [h for h in out.get("hooks", []) if isinstance(h, dict) and h.get("text")]
+        best = hooks[int(out.get("best", 0))] if hooks else None
+    except Exception as ex:
+        print(f"  WARN hook pass failed: {ex}")
+        return deck
+    if not best or len(best["text"]) > 95:
+        return deck
+    # reject hooks that bring jargon back
+    if any("jargon" in i or "short form" in i for i in mom_test({"caption": best["text"]})["issues"]):
+        return deck
+    lines = cap.split("\n")
+    lines[0] = best["text"]
+    deck["caption"] = "\n".join(lines)
+    if deck.get("card"):
+        deck["card"]["headline"] = best["text"]
+    for sl in deck.get("slides", []) or []:
+        if sl.get("type") == "cover":
+            sl["title"] = best["text"]
+            break
+    deck["hook"] = {"text": best["text"], "pattern": best.get("pattern", ""), "why": out.get("why", "")}
+    return deck
+
 
 def _repair_unverified_numbers(deck, angle, fmt):
     """Hard guard against made-up numbers: if the draft uses numbers that are not in the
@@ -432,6 +485,7 @@ EXPECTED JSON SCHEMA:
     from src.simplify import simplify
     deck = simplify(deck, angle, chat_json=chat_json, system=system_write())   # the mom test
     deck["format"] = fmt
+    deck = _best_hook(deck, angle)
     deck = _repair_unverified_numbers(deck, angle, fmt)
     if isinstance(deck.get("caption"), str):
         deck["caption"] = apply_emphasis(deck["caption"])   # **marks** -> Unicode bold
