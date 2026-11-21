@@ -6,7 +6,7 @@ from src import llm as _llm
 from src import style
 from src.write import playbook_menu
 from src.direction import for_angles
-import difflib, json as _json
+import difflib, time, json as _json
 
 ARCHETYPES = ["real-reason", "reversal", "follow-the-money", "second-order",
               "buried-number", "india-vs-world", "myth-vs-data", "decision-framework",
@@ -134,7 +134,10 @@ Return JSON: {{"reviews":[{{"i":0,"specific":1,"arguable":1,"reader_stakes":1,
 The sharper_headline must use everyday words (no jargon or unexplained short forms)."""
     try:
         # the critic is a different provider from the one that pitched, when possible
-        out = chat_json(system_decide(), user, temperature=0.2, role="strict", avoid=avoid).get("reviews", [])
+        t0 = time.time()
+        out = chat_json(system_decide(), user, temperature=0.2, role="strict", avoid=avoid,
+                        effort="low").get("reviews", [])
+        print(f"  timing: critic {time.time() - t0:.0f}s", flush=True)
     except Exception as ex:
         print(f"  WARN critic pass failed, keeping unscored angles: {ex}")
         return angles
@@ -208,7 +211,9 @@ one plain line why it builds her brand, and one line on rotation/timing. Prefer 
 she can reveal something most people don't know. Avoid two picks on the same topic.
 Return JSON: {{"picks":[{{"i":0,"why_for_you":"...","rotation":"...","priority":1}}]}}"""
     try:
-        out = chat_json(system_decide(), user, temperature=0.3, role="strict").get("picks", [])
+        t0 = time.time()
+        out = chat_json(system_decide(), user, temperature=0.3, role="strict", effort="low").get("picks", [])
+        print(f"  timing: strategist {time.time() - t0:.0f}s", flush=True)
     except Exception as ex:
         print(f"  WARN strategist failed, using scores: {ex}")
         return candidates[:n]
@@ -238,7 +243,9 @@ def decide(trends=None, recent_themes=None, last_genre=None,
             print(f"  WARN sheet unavailable, trend-only: {ex}")
     learnings = learnings or ""
     backlog = backlog or []
+    t0 = time.time()
     trends = trends if trends is not None else get_trends()
+    print(f"  timing: news + trends {time.time() - t0:.0f}s", flush=True)
     recent_themes = recent_themes if recent_themes is not None else ledger.recent_themes()
     last_genre = last_genre if last_genre is not None else ledger.last_pillar()  # last genre
 
@@ -250,17 +257,26 @@ def decide(trends=None, recent_themes=None, last_genre=None,
         # Different models notice different stories, which is where the variety comes from.
         prompt = build_prompt(trends, recent_themes + [a.get("theme_signature", "") for a in kept],
                               learnings, backlog, n=n + 1)
+        # two different models pitch AT THE SAME TIME (was one after the other)
+        from concurrent.futures import ThreadPoolExecutor
+        t0 = time.time()
+        def _pitch(_):
+            out = chat_json(system_decide(), prompt, temperature=0.8, role="creative")
+            return out, label()
         pitches, writers = [], []
-        for i in range(2 if len(available()) >= 2 else 1):
-            try:
-                raw = chat_json(system_decide(), prompt, temperature=0.8, role="creative")
-            except Exception as ex:
-                print(f"  WARN angle generation failed: {ex}")
-                continue
-            writers.append(_llm.LAST.get("provider"))   # creative rotation gives the 2nd pitch to another model
-            for a in raw.get("angles", []):
-                a["pitched_by"] = label()
-                pitches.append(a)
+        k = 2 if len(available()) >= 2 else 1
+        with ThreadPoolExecutor(max_workers=k) as pool:
+            for fut in [pool.submit(_pitch, i) for i in range(k)]:
+                try:
+                    raw, who = fut.result()
+                except Exception as ex:
+                    print(f"  WARN angle generation failed: {ex}")
+                    continue
+                writers.append(who.split("/")[0])
+                for a in raw.get("angles", []):
+                    a["pitched_by"] = who
+                    pitches.append(a)
+        print(f"  timing: pitches {time.time() - t0:.0f}s ({len(pitches)} ideas)", flush=True)
         fresh = [a for a in pitches if a.get("headline") not in seen]
         seen.update(a.get("headline") for a in fresh)
         for a in sorted(critique(fresh, avoid=writers[0] if writers else None),

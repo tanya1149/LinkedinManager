@@ -51,7 +51,7 @@ Work out what she wants:
 Return JSON: {{"action":"...","pick":null,"feedback":"","guideline":"","scope":"all","reply":"..."}}"""
     try:
         out = chat_json("You map chat messages to bot actions. Reply only JSON.", user,
-                        temperature=0, role="strict", max_tokens=1200)
+                        temperature=0, role="strict", max_tokens=1200, effort="low")
     except Exception as ex:
         print(f"  WARN intent parsing failed: {ex}")
         return {"action": "revise", "feedback": text, "guideline": "", "reply": ""}

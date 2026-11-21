@@ -176,15 +176,16 @@ def _call(provider, model, system, user, temperature, max_tokens, json_mode=True
 
 
 def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS, role="creative", avoid=None,
-              allow_slow=False):
+              allow_slow=False, effort="medium"):
     """Return the model's JSON reply as a dict. Tries providers in turn until one works."""
     errors = []
     for provider, model in _candidates(role, avoid, allow_slow):
         name = f"{provider}/{model}"
-        json_mode, effort = True, "medium"
+        json_mode, eff = True, effort
         for attempt in range(3):
             try:
-                r = _call(provider, model, system, user, temperature, max_tokens, json_mode, effort)
+                t0 = time.time()
+                r = _call(provider, model, system, user, temperature, max_tokens, json_mode, eff)
             except requests.RequestException as ex:
                 errors.append(f"{name}: {ex.__class__.__name__}")
                 _cooldown[name] = time.time() + 60
@@ -195,18 +196,19 @@ def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS, role="creati
                     out = _parse_json(content)
                 except (KeyError, IndexError, ValueError, TypeError):
                     errors.append(f"{name}: unreadable JSON")
-                    effort = "low"
+                    eff = "low"
                     continue
                 LAST.clear(); LAST.update(provider=provider, model=model)
+                print(f"  LLM {name} ok in {time.time() - t0:.0f}s", flush=True)
                 USAGE[name] = USAGE.get(name, 0) + 1
                 return out
             txt = r.text[:300]
             if r.status_code == 400 and "json_validate_failed" in txt:      # ran out of tokens mid-JSON
-                effort, temperature = "low", min(temperature, 0.4)
+                eff, temperature = "low", min(temperature, 0.4)
                 continue
             if r.status_code == 400 and ("response_format" in txt or "reasoning" in txt
                                          or "Unrecognized" in txt or "unknown" in txt.lower()):
-                json_mode, effort = False, None                          # provider doesn't support an option
+                json_mode, eff = False, None                          # provider doesn't support an option
                 continue
             if r.status_code in (413, 429) or r.status_code >= 500:
                 wait = float(r.headers.get("retry-after", 0) or 0) or (60 if r.status_code == 413 else 30)
@@ -226,7 +228,7 @@ def chat_json(system, user, temperature=0.7, max_tokens=MAX_TOKENS, role="creati
             print(f"  LLM all providers busy, waiting {wait:.0f}s")
             time.sleep(wait + 1)
             _cooldown.clear()
-            return chat_json(system, user, temperature, max_tokens, "_final", avoid, allow_slow)
+            return chat_json(system, user, temperature, max_tokens, "_final", avoid, allow_slow, effort)
     raise RuntimeError("All LLM providers failed: " + "; ".join(errors[-6:]))
 
 

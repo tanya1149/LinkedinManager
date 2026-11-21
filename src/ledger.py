@@ -9,6 +9,7 @@ def load():
     return json.load(open(LEDGER_PATH))
 
 def save(rows):
+    os.makedirs(os.path.dirname(LEDGER_PATH), exist_ok=True)
     json.dump(rows, open(LEDGER_PATH, "w"), indent=2, ensure_ascii=False)
 
 def recent_themes(n=12):
