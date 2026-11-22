@@ -51,3 +51,10 @@ jobs:
             job2) python -m src.jobs.job2_draft "${{ inputs.item_id }}" ;;
             job3) python -m src.jobs.job3_publish "${{ inputs.item_id }}" $([ "${{ inputs.live }}" = "true" ] && echo --live) ;;
           esac
+      # glitch alarm: any failed run pings Telegram with the reason and a link (no silent failures)
+      - name: alert on failure
+        if: failure()
+        run: |
+          MSG="🚨 ${{ inputs.job || 'job1' }} failed on GitHub. Auto-retry/watchdog may fix it; details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=${MSG}" > /dev/null
