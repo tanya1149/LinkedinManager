@@ -1,15 +1,14 @@
 """
-The clock. cron-job.org calls the Render webhook every 10 minutes with ?tick=<secret>
-(this also keeps the free Render app awake). Each tick moves the day along:
+The clock. cron-job.org is only the alarm: it calls the Render webhook with ?tick=<secret>
+at a few fixed times. Render runs tick(), which decides what is due and starts the right
+GitHub Actions job (job1 ideas, job2 draft, job3 publish). Two cron-job.org jobs, Mon-Fri:
 
-  08:00  start job1 (topic ideas) if it hasn't run today            [weekdays]
-  08:30  no reply at Gate 1 -> auto-pick the strategist's #1 and draft it
-  slot   draft waiting at Gate 2 with no reply -> auto-approve and publish (+ first comment)
-  slot   you approved early -> publish now
-  any    expire stale items so they never block the next day
+  "Morning"  08:00, 08:15, 08:30, 08:45   start ideas at 08:00; auto-pick #1 from 08:30;
+                                          keeps Render awake 08:00-09:00 for your replies
+  "Publish"  10:00-16:30 on the hour and half hour of 10, 11, 12, 16
+                                          publishes at the first tick after today's slot
 
-Every step changes the item's stage BEFORE triggering a job, so repeated ticks can't
-double-post.
+Each step changes the item's stage BEFORE starting a job, so extra ticks can't double-post.
 """
 import time, datetime
 from src import state, schedule
@@ -56,12 +55,14 @@ def tick(trigger, live=True):
         trigger("job1"); done.append("job1")
 
     # 2. Gate 1 unanswered for 30 min: auto-pick #1
+    pick_from = now.replace(hour=h, minute=m) + datetime.timedelta(minutes=schedule.AUTO_PICK_AFTER_MIN)
     for s in state.list_by_stage("proposed_set"):
-        if time.time() - float(s.get("created") or 0) >= schedule.AUTO_PICK_AFTER_MIN * 60 and s.get("candidates"):
+        # from 08:30, as long as you've had the list for at least 10 minutes
+        if now >= pick_from and time.time() - float(s.get("created") or 0) >= 600 and s.get("candidates"):
             tg_send("⏰ No reply by now, so I picked the strategist's #1:\n" + s["candidates"][0].get("headline", ""))
             _promote_and_draft(s, 0, trigger); done.append("auto-pick")
     for s in state.list_by_stage("await_confirm"):     # picked with changes, never confirmed
-        if time.time() - float(s.get("updated") or 0) >= schedule.AUTO_PICK_AFTER_MIN * 60:
+        if now >= pick_from and time.time() - float(s.get("updated") or 0) >= 600:
             _promote_and_draft(s, s.get("picked_index") or 0, trigger); done.append("auto-confirm")
 
     # 3. publish at today's slot

@@ -35,9 +35,10 @@ def test_day_flow(env):
     at(2026, 11, 24, 8, 0)                        # Tuesday 08:00
     S.tick(T(trig)); assert trig[-1][0] == "job1"
     S.tick(T(trig)); assert sum(1 for j, _ in trig if j == "job1") == 1      # not twice
-    st.items["set1"] = {"id": "set1", "stage": "proposed_set", "created": time.time() - 31 * 60,
+    st.items["set1"] = {"id": "set1", "stage": "proposed_set", "created": time.time() - 26 * 60,
                         "candidates": [{"headline": "A"}, {"headline": "B"}]}
-    at(2026, 11, 24, 8, 31); S.tick(T(trig)); assert trig[-1] == ("job2", "item1")
+    at(2026, 11, 24, 8, 15); S.tick(T(trig)); assert trig[-1][0] == "job1"   # too early to auto-pick
+    at(2026, 11, 24, 8, 30); S.tick(T(trig)); assert trig[-1] == ("job2", "item1")
     st.items["item1"]["stage"] = "drafted"
     at(2026, 11, 24, 10, 0); S.tick(T(trig)); assert trig[-1][0] == "job2"   # before 10:30 slot
     at(2026, 11, 24, 10, 31); S.tick(T(trig)); assert trig[-1] == ("job3", "item1")

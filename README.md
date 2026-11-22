@@ -48,6 +48,15 @@ and the strategist read that cell. New Published columns record what made each p
 Standing feedback ("from now on…") is saved in the sheet's **Guidelines** tab and applied
 to every future idea and draft. `content_direction.md` holds the editable style rules.
 
+## Daily autopilot (Mon-Fri, IST)
+
+cron-job.org only rings the bell; Render (`?tick=<TELEGRAM_WEBHOOK_SECRET>`) decides what is
+due and starts the GitHub job. Two cron-job.org jobs: **Morning** 08:00/08:15/08:30/08:45 and
+**Publish** at :00 and :30 of 10, 11, 12 and 16 h. Plan and slots live in `src/schedule.py`:
+Mon 12:30 witty · Tue 10:30 teardown carousel · Wed 11:00 one picture · Thu 16:30 debate ·
+Fri 10:00 fun. No reply by 08:30 -> #1 is drafted; no reply by the slot -> auto-published
+with the first comment ~90s later. "ok" schedules for the slot, "post now" publishes at once.
+
 ## Talking to the bot (Telegram)
 
 Plain English works at every step. Examples:
