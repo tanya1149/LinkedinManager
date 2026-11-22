@@ -50,11 +50,19 @@ to every future idea and draft. `content_direction.md` holds the editable style 
 
 ## Daily autopilot (Mon-Fri, IST)
 
-cron-job.org only rings the bell; Render (`?tick=<TELEGRAM_WEBHOOK_SECRET>`) decides what is
-due and starts the GitHub job. Two cron-job.org jobs: **Morning** 08:00/08:15/08:30/08:45 and
-**Publish** at :00 and :30 of 10, 11, 12 and 16 h. Plan and slots live in `src/schedule.py`:
-Mon 12:30 witty · Tue 10:30 teardown carousel · Wed 11:00 one picture · Thu 16:30 debate ·
-Fri 10:00 fun. No reply by 08:30 -> #1 is drafted; no reply by the slot -> auto-published
+cron-job.org only rings the bell; Render (`/?tick=1`, throttled to one call per 2 min)
+decides what is due and starts the GitHub job. Seven small cron-job.org jobs, about 30
+calls a week in total:
+
+| Job | When (IST) | Why |
+|---|---|---|
+| LinkedIn clock - Wake | Mon-Fri 07:50, 07:53 | wakes Render so 08:00 is not a cold start |
+| LinkedIn clock - Morning | Mon-Fri 08:00, 08:15, 08:30 | ideas at 08:00, keeps Render awake for your reply, auto-pick #1 at 08:30 |
+| LinkedIn post - Mon/Tue/Wed/Thu/Fri | that day's slot, and slot + 10 min | publishes; the first call wakes Render, the second is the backup |
+
+If you change a time in `DAY_PLAN` (`src/schedule.py`), change that day's cron job too.
+Any tick after 08:30 also auto-picks, so a missed morning call still ends in a post.
+Plan and slots: Mon 12:30 witty · Tue 10:30 teardown carousel · Wed 11:00 one picture · Thu 16:30 debate · Fri 10:00 fun. No reply by 08:30 -> #1 is drafted; no reply by the slot -> auto-published
 with the first comment ~90s later. "ok" schedules for the slot, "post now" publishes at once.
 
 ## Talking to the bot (Telegram)
@@ -238,7 +246,7 @@ The cron (`.github/workflows/jobs.yml`) fires `job1` automatically twice a week.
   Analytics API, but the app only has `w_member_social`. Add the "Community Management
   API" product (scope `r_member_postAnalytics`) in the LinkedIn developer portal and
   re-run `linkedin_auth.py` with that scope; until then numbers come via Telegram.
-- **Render free tier sleeps** after 15 minutes idle (30-60s first reply). Fix: a
-  cron-job.org ping to the Render URL every 10 minutes.
+- **Render free tier sleeps** after 15 minutes idle (30-60s first reply). Render stays
+  awake about 08:00-08:45 and around each day's slot; replies outside that wait ~1 min.
 - **Groq free tier** has a low tokens-per-minute limit; adding Gemini/OpenRouter/NVIDIA
   keys spreads the load. Drafts take about 2-4 minutes end to end.

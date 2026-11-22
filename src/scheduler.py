@@ -1,14 +1,20 @@
 """
 The clock. cron-job.org is only the alarm: it calls the Render webhook with ?tick=1
 at a few fixed times. Render runs tick(), which decides what is due and starts the right
-GitHub Actions job (job1 ideas, job2 draft, job3 publish). Two cron-job.org jobs, Mon-Fri:
+GitHub Actions job (job1 ideas, job2 draft, job3 publish). cron-job.org jobs (IST):
 
-  "Wake"     07:50                        wakes the free Render app so 08:00 isn't a cold start
-  "Morning"  08:00, 08:15, 08:30, 08:45   start ideas at 08:00; auto-pick #1 from 08:30;
-                                          keeps Render awake 08:00-09:00 for your replies
-  "Publish"  :00 :05 :30 :35 of 10, 11, 12, 16 h
-                                          the :00/:30 call wakes Render, the :05/:35 call
-                                          publishes if today's slot has passed
+  "Wake"     Mon-Fri 07:50, 07:53       wakes the free Render app so 08:00 isn't a cold start
+                                        (two calls so a slow cold start never counts as
+                                        repeated failures on cron-job.org)
+  "Morning"  Mon-Fri 08:00, 08:15, 08:30
+                                        ideas at 08:00; keeps Render awake for replies;
+                                        auto-pick #1 at 08:30
+  "post-Mon".."post-Fri"  slot and slot+10 on that weekday only
+                                        the first call wakes Render (and usually publishes),
+                                        the second is the backup
+
+Any tick after 08:30 also auto-picks, so a missed morning call still ends in a post.
+If a time in schedule.DAY_PLAN changes, change that day's cron job too.
 
 Each step changes the item's stage BEFORE starting a job, so extra ticks can't double-post.
 """
