@@ -1,0 +1,18 @@
+name: tests
+# Runs the smoke tests on every push, so a broken change shows a red X on GitHub
+# before it can hurt the scheduled jobs. (Render: set Auto-Deploy to "After CI checks pass".)
+on:
+  push:
+  pull_request:
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.14", cache: "pip"}
+      - run: pip install -r requirements.txt pytest pyflakes
+      - name: no undefined names
+        run: python -m pyflakes main.py src/*.py src/jobs/*.py | grep -E "undefined name|unable to detect" && exit 1 || true
+      - name: pipeline smoke tests (fake AI, no keys)
+        run: python -m pytest -q tests/test_smoke.py
