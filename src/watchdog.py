@@ -14,16 +14,31 @@ from src.notify import tg_send
 STUCK_SECONDS = 900   # 15 min in topic_approved/approved => the triggered job likely failed
 
 
+MAX_AUTO_RETRIES = 2
+
+
 def run():
+    """Self-healing: a job that died (item stuck for 15+ min) is re-triggered automatically,
+    up to MAX_AUTO_RETRIES times. Only after that does it ask you to step in."""
+    from src.gh_trigger import trigger
+    job_for = {"topic_approved": "job2", "approved": "job3"}
     for st in ("topic_approved", "approved"):
         for it in state.list_by_stage(st):
-            if it.get("warned"):
+            if it.get("warned") or time.time() - it.get("updated", 0) <= STUCK_SECONDS:
                 continue
-            if time.time() - it.get("updated", 0) > STUCK_SECONDS:
-                tg_send(f"⚠️ Item #{it['id']} stuck in {st} for "
-                        f"{STUCK_SECONDS // 60}+ min — check GitHub Actions.")
-                # keep the same stage, just mark it so we don't warn again
-                state.set_stage(it["id"], st, warned=True)
+            tries = int(it.get("auto_retries", 0))
+            if tries < MAX_AUTO_RETRIES:
+                try:
+                    trigger(job_for[st], item_id=it["id"])
+                    state.set_stage(it["id"], st, auto_retries=tries + 1)
+                    tg_send(f"🔁 #{it['id']} looked stuck in {st}; restarted it automatically "
+                            f"(attempt {tries + 1}/{MAX_AUTO_RETRIES}).")
+                    continue
+                except Exception as ex:
+                    print(f"  auto-retry failed: {ex}")
+            tg_send(f"⚠️ #{it['id']} is still stuck in {st} after {tries} automatic retries. "
+                    f"Send /retry, or /restart for a clean draft.")
+            state.set_stage(it["id"], st, warned=True)
 
 
 if __name__ == "__main__":

@@ -175,7 +175,10 @@ def telegram_webhook(request):
         # ---------------- PLAIN-ENGLISH UNDERSTANDING ----------------
         # Free-form replies go through the AI: it works out the action (pick / approve /
         # revise / reject / new), and saves any "from now on..." preference as a standing rule.
-        text, cmd = _understand(text, cmd)
+        try:
+            text, cmd = _understand(text, cmd)
+        except Exception as ex:
+            print(f"WARN understanding failed, using simple parser: {ex}", flush=True)
         if text is None:
             return ("", 200)
 

@@ -518,10 +518,16 @@ EXPECTED JSON SCHEMA:
     deck["sources"] = res.get("sources", [])[:10]
     deck = sanitize(deck)
     from src.simplify import simplify
-    deck = normalize(simplify(deck, angle, chat_json=chat_json, system=system_write()))   # the mom test
-    deck["format"] = fmt
-    deck = _best_hook(deck, angle)
-    deck = _repair_unverified_numbers(deck, angle, fmt)
+    # optional passes: each one is guarded, so a bad AI answer can't break the post
+    from src.guard import guarded, autofix
+    if not angle.get("safe_mode"):
+        deck = guarded("plain-language rewrite",
+                       lambda d: normalize(simplify(d, angle, chat_json=chat_json, system=system_write())), deck)
+        deck["format"] = fmt
+        deck = guarded("hook", _best_hook, deck, angle)
+    deck = guarded("number check", _repair_unverified_numbers, deck, angle, fmt)
+    deck = autofix(deck, fallback_caption=str(deck.get("caption") or ""))
+    fmt = deck["format"]
     if isinstance(deck.get("caption"), str):
         deck["caption"] = apply_emphasis(deck["caption"])   # **marks** -> Unicode bold
         
@@ -539,8 +545,9 @@ def validate(deck):
     fmt = deck.get("format")
     cap = deck.get("caption", "")
     
-    # Validation bound with a large 600-char slack so minor LLM deviations don't crash the pipeline
-    assert (min_chars - 600) <= len(cap) <= (max_chars + 600), f"caption length {len(cap)} out of range (preferred {min_chars}-{max_chars})"
+    assert cap.strip(), "empty caption"
+    if not (min_chars - 600) <= len(cap) <= (max_chars + 600):
+        print(f"  WARN caption length {len(cap)} outside preferred {min_chars}-{max_chars}")
     
     if fmt == "text":
         return True

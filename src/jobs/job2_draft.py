@@ -29,12 +29,19 @@ def run(item_id):
             print(f"  WARN research failed, writing without a fact sheet: {ex}")
             angle["research"] = {"facts": [], "sources": []}
 
-        wrapper = write_post(angle)
+        try:
+            wrapper = write_post(angle)
+        except Exception as ex:
+            # self-correct: one more try with only the essential steps
+            print(f"  WARN draft failed ({ex}); retrying in safe mode")
+            tg_send(f"🔧 #{item_id}: first draft attempt failed ({str(ex)[:80]}). Retrying in safe mode…")
+            wrapper = write_post(dict(angle, safe_mode=True))
         if wrapper.get("status") == "clarify":
             # the writer needs direction before drafting: ask on Telegram and stop here
             tg_send(f"✍️ Before I draft #{item_id}:\n{wrapper.get('message', '')}")
             return item
-        deck = wrapper.get("post", wrapper)
+        from src.guard import autofix
+        deck = autofix(wrapper.get("post", wrapper))
         validate(deck)
         unchecked = research.audit_numbers(deck, angle["research"])
         if unchecked:
@@ -44,7 +51,17 @@ def run(item_id):
                                 for f in angle["research"].get("facts", [])[:8]]
         if deck.get("_quality_notes"):
             tg_send(f"ℹ️ #{item_id} quality fixes: " + "; ".join(deck["_quality_notes"]))
-        paths = render_visual(deck)                    
+        try:
+            paths = render_visual(deck)
+        except Exception as ex:
+            # visual failed: retry once, then fall back to a text post instead of failing
+            print(f"  WARN render failed ({ex}); retrying")
+            try:
+                paths = render_visual(deck)
+            except Exception as ex2:
+                tg_send(f"🔧 #{item_id}: couldn't render the visual ({str(ex2)[:80]}). Sending as a text post.")
+                deck["format"] = "text"
+                paths = []                    
         
         visual_ids = [blobstore.blob_upload(p, f"{item_id}_{i}.png") for i, p in enumerate(paths)]
         

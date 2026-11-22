@@ -5,7 +5,7 @@ import config
 API = "https://api.github.com"
 
 def _headers():
-    return {"Authorization": f"Bearer {config.get("GH_PAT")}",
+    return {"Authorization": f"Bearer {config.get('GH_PAT')}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28"}
 
