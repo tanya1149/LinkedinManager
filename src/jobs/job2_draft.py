@@ -27,16 +27,15 @@ def build_first_comment(deck, research=None):
             if not url or pub in seen or "news.google.com" in url:
                 continue
             seen.add(pub)
-            srcs.append(f"• {pub}: {(titles.get(url) or '')[:80]}\n{url}".replace(": \n", "\n"))
+            srcs.append(f"• {pub}: {url}")
             break
-        if len(srcs) == 3:
+        if len(srcs) == 2:
             break
     if not srcs:
         return ""                       # nothing solid to point to: no comment
     extra = next((f for f in facts if int(f.get("surprise") or 0) >= 4 and f not in used), None)
-    bonus = f"One detail that didn't fit in the post: {extra['claim']}\n\n" if extra else ""
-    return (bonus + "Sources behind the numbers 👇\n\n" + "\n\n".join(srcs) +
-            "\n\nSeen something I missed? Drop it below.")
+    bonus = f"Bonus: {extra['claim'][:110]}\n\n" if extra else ""
+    return (bonus + "Sources:\n" + "\n".join(srcs[:2]))
 
 
 def run(item_id):
