@@ -142,12 +142,14 @@ def post_comment(post_urn, text, tries=4):
     A just-published post can take a few seconds to accept comments, so retry with backoff."""
     import time
     actor = config.get("LINKEDIN_PERSON_URN")
-    url = f"https://api.linkedin.com/rest/socialActions/{urllib.parse.quote(post_urn, safe='')}/comments"
+    # the /v2 endpoint works with the basic w_member_social permission; /rest needs a partner product
+    url = f"https://api.linkedin.com/v2/socialActions/{urllib.parse.quote(post_urn, safe='')}/comments"
     body = {"actor": actor, "object": post_urn, "message": {"text": text}}
     last = None
     for attempt in range(tries):
         time.sleep(5 * (attempt + 1))
-        r = requests.post(url, headers=_headers(), json=body, timeout=30)
+        h = {k: v for k, v in _headers().items() if k != "Linkedin-Version"}
+        r = requests.post(url, headers=h, json=body, timeout=30)
         if r.status_code in (200, 201):
             return r.headers.get("x-restli-id") or True
         last = f"{r.status_code} {r.text[:200]}"
