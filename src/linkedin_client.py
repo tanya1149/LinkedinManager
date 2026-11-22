@@ -147,7 +147,8 @@ def post_comment(post_urn, text, tries=4):
     body = {"actor": actor, "object": post_urn, "message": {"text": text}}
     last = None
     for attempt in range(tries):
-        time.sleep(5 * (attempt + 1))
+        if attempt:
+            time.sleep(10 * attempt)
         h = {k: v for k, v in _headers().items() if k != "Linkedin-Version"}
         r = requests.post(url, headers=h, json=body, timeout=30)
         if r.status_code in (200, 201):

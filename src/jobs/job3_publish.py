@@ -70,7 +70,11 @@ def run(item_id, dry_run=True):
         fc = (deck.get("first_comment") or "").strip()
         if fc:
             try:
+                import time as _t
                 from src.linkedin_client import post_comment
+                delay = int(os.environ.get("FIRST_COMMENT_DELAY", "90"))   # 1-2 min after the post
+                tg_send(f"⏳ Adding the first comment in about {delay // 60 or 1} min…")
+                _t.sleep(delay)
                 post_comment(urn, fc)
                 tg_send("💬 First comment added.")
             except Exception as ex:   # never fail the publish because of the comment

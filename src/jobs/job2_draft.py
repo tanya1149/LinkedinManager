@@ -9,22 +9,34 @@ from src.notify import send_gate2, tg_send
 from src import research
 
 
-def build_first_comment(deck):
-    """First comment = where the facts came from (links in the post body cut reach,
-    links in the first comment don't). Max 3 sources, one per publisher."""
+def build_first_comment(deck, research=None):
+    """First comment that belongs to THIS post: the sources behind the facts the post
+    actually uses (not every article the research skimmed), plus one lesser-known detail
+    that didn't fit in the post. Links live here because links in the post cut reach."""
+    import re as _re
+    facts = (research or {}).get("facts", []) or []
+    caption = str(deck.get("caption", ""))
+    digits = lambda v: (_re.search(r"\d[\d,]*\.?\d*", str(v or "")) or [""])[0].replace(",", "")
+    used = [f for f in facts if digits(f.get("value")) and digits(f.get("value")) in caption.replace(",", "")]
+    ordered = used + [f for f in facts if f not in used and f.get("status") == "verified"]
     srcs, seen = [], set()
-    for x in deck.get("sources") or []:
-        pub, url = x.get("publisher", ""), x.get("url", "")
-        if not url or pub in seen or "news.google.com" in url:
-            continue
-        seen.add(pub)
-        srcs.append(f"• {pub}: {x.get('title', '')[:80]}\n{url}")
+    titles = {x.get("url"): x.get("title", "") for x in deck.get("sources") or []}
+    for f in ordered:
+        for x in f.get("sources", []):
+            pub, url = x.get("publisher", ""), x.get("url", "")
+            if not url or pub in seen or "news.google.com" in url:
+                continue
+            seen.add(pub)
+            srcs.append(f"• {pub}: {(titles.get(url) or '')[:80]}\n{url}".replace(": \n", "\n"))
+            break
         if len(srcs) == 3:
             break
     if not srcs:
-        return ""
-    return ("Sources I went through for this 👇\n\n" + "\n\n".join(srcs) +
-            "\n\nSeen a number I missed? Drop it below.")
+        return ""                       # nothing solid to point to: no comment
+    extra = next((f for f in facts if int(f.get("surprise") or 0) >= 4 and f not in used), None)
+    bonus = f"One detail that didn't fit in the post: {extra['claim']}\n\n" if extra else ""
+    return (bonus + "Sources behind the numbers 👇\n\n" + "\n\n".join(srcs) +
+            "\n\nSeen something I missed? Drop it below.")
 
 
 def run(item_id):
@@ -66,7 +78,7 @@ def run(item_id):
         if unchecked:
             deck.setdefault("_quality_notes", []).append(
                 "numbers not found in the verified fact sheet, please check: " + ", ".join(unchecked[:8]))
-        deck["first_comment"] = build_first_comment(deck)
+        deck["first_comment"] = build_first_comment(deck, angle.get("research"))
         deck["fact_summary"] = [f"{f['claim']} ({f['status']}; " + ", ".join(x["publisher"] for x in f["sources"]) + ")"
                                 for f in angle["research"].get("facts", [])[:8]]
         if deck.get("_quality_notes"):
