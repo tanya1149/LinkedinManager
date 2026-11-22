@@ -56,6 +56,13 @@ def send_gate1_set(s):
             + (f"   🔄 {a['rotation']}\n" if a.get("rotation") else "")
             + (f"   my read: {a.get('my_read','')[:110]}\n" if a.get("my_read") else "")
             + f"   spark: {a.get('why_now','')[:70]}\n")
+    try:
+        from src import schedule
+        p = schedule.plan_for()
+        if p:
+            lines.append(f"📅 Today: {p['label']} · goes live at {p['time']} IST. No reply in 30 min = I take #1.")
+    except Exception:
+        pass
     lines.append("Reply: a number (e.g. 2) to pick · '2 <changes>' to pick & revise · "
                  "'no' to reject all.")
     tg_send("\n".join(lines))
@@ -94,6 +101,14 @@ def send_gate2(item):
     header = f"📝 GATE 2 — Final Post  (#{item['id']})  [{deck.get('format')}]"
     tg_send(f"{header}\n\nCAPTION:\n{deck.get('caption','')}"
             + ("\n\n(visual below)" if has_visual else ""))
+    try:
+        from src import schedule
+        p = schedule.plan_for()
+        if p:
+            tg_send(f"⏰ Auto-publishes at {p['time']} IST unless you reply. 'ok' = schedule for that slot · "
+                    "'post now' = publish immediately · any feedback = redraft · 'no' = drop it.")
+    except Exception:
+        pass
     if deck.get("written_by"):
         tg_send(f"✍️ Drafted by {deck['written_by']} · reply with changes to redraft (the redraft may use a different AI model)")
     mt = deck.get("mom_test") or {}

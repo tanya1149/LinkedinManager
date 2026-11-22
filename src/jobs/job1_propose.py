@@ -28,12 +28,17 @@ def _locked():
 def run(top_n=5, force_backlog_contains=None):
     # every morning, BEFORE suggesting topics: update post numbers + learnings
     from src.performance import morning_refresh
+    from src import schedule
     morning_refresh()
+    if schedule.plan_for() is None and not force_backlog_contains:
+        print("job1 SKIPPED — weekend (posting plan is Monday to Friday)")
+        return None
     reason = _locked()
     if reason:
         print(f"job1 SKIPPED — {reason}")
         return None
-    state.save_raw({"id": "__job1_last__", "stage": "meta", "t": time.time()})
+    from src import schedule as _sch
+    state.save_raw({"id": "__job1_last__", "stage": "meta", "t": time.time(), "day": _sch.now().date().isoformat()})
 
     backlog = None
     if force_backlog_contains:

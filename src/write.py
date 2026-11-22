@@ -114,6 +114,17 @@ last. cta: 'Save this for your next ___' + a specific question.""",
 6. content 'My read': Tanya's conclusion that most coverage misses (2-3 bullets).
 7. cta: 'What should I tear down next?' style question + 'Save this'.""",
     },
+    "witty-trend": {
+        "medium": "stat-card",
+        "goal": "comments + reach (people tag friends and answer the question)",
+        "use_when": "a fun, trending moment (film, cricket, viral app, festival sale, meme) hides a business lesson",
+        "structure": """PLAYBOOK = WITTY TREND (one image + short caption):
+Hook: a playful, catchy line about the trend (wordplay welcome, never silly or mean).
+2-3 short lines: the surprising business mechanics behind the fun.
+One line: 'My read:' the lesson, said with a smile.
+End with an EASY, fun question anyone can answer in one line ('Which one would you pick?',
+'Be honest: how many times did you…?'). Professional humour only, no memes, no slang overload.""",
+    },
     "lateral-take": {
         "medium": "stat-card",
         "goal": "comments + reposts (fresh, surprising link)",

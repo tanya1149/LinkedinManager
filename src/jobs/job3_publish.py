@@ -61,6 +61,8 @@ def run(item_id, dry_run=True):
         "written_by": deck.get("written_by", ""),
         "mom_score": (deck.get("mom_test") or {}).get("score", ""),
         "first_line": str(deck.get("caption", "")).split("\n")[0][:120],
+        "posted_at": __import__("src.schedule", fromlist=["now"]).now().strftime("%a %H:%M"),
+        "auto_approved": "yes" if item.get("auto_approved") else "",
     })
     state.set_stage(item_id, "published", post_urn=urn)
     print(f"PUBLISHED {item_id} -> {urn}  (logged to Sheet)")

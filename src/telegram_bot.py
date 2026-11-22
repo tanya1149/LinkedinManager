@@ -99,8 +99,17 @@ def handle_reply(item, action, text, live=False,
         
     if stage in ("drafted", "drafted_notified"):
         if action == "approve":
+            from src import schedule
+            import re as _re
+            slot = schedule.slot()
+            now_wanted = bool(_re.search(r"\b(now|immediately|right away|asap)\b", text or "", _re.I))
+            if slot and schedule.now() < slot and not now_wanted:
+                state.set_stage(iid, "scheduled", publish_at=slot.timestamp())
+                tg_send(f"🗓 Approved. Scheduled for {slot.strftime('%H:%M')} IST "
+                        f"({schedule.plan_for()['label']}), the best slot today. Reply 'post now' to publish immediately.")
+                return "advance"
             state.set_stage(iid, "approved")
-            trigger_fn("job3", item_id=iid, live=live)        
+            trigger_fn("job3", item_id=iid, live=live)
             tg_send("🚀 Approved — publishing now.")
             return "advance"
         if action == "reject":

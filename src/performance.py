@@ -18,7 +18,7 @@ import config
 
 METRICS = ["impressions", "reactions", "comments", "reposts", "saves"]
 EXTRA_COLS = ["playbook", "archetype", "genre", "hook_pattern", "written_by", "mom_score",
-              "first_line", "metrics_source", "checked_on"]
+              "first_line", "posted_at", "auto_approved", "metrics_source", "checked_on"]
 REQ_ID = "__metrics_req__"
 
 
@@ -197,7 +197,7 @@ def learn():
             r["weekday"] = datetime.date.fromisoformat(str(r["date"])[:10]).strftime("%A")
         except ValueError:
             r["weekday"] = ""
-    keep = ["date", "weekday", "note", "first_line", "format", "playbook", "archetype", "genre",
+    keep = ["date", "weekday", "posted_at", "note", "first_line", "format", "playbook", "archetype", "genre",
             "hook_pattern", "written_by", "mom_score"] + METRICS + ["engagement_rate"]
     table = "\n".join(json.dumps({k: r.get(k, "") for k in keep}, ensure_ascii=False) for r in data[-30:])
     out = chat_json("You are a LinkedIn growth analyst. Reply only JSON.", f"""Tanya's published posts
@@ -205,7 +205,7 @@ with their LinkedIn numbers (engagement_rate is weighted: comments x2, reposts a
 {table}
 
 Compare the best and worst posts. What patterns explain the difference? Look at format,
-playbook, angle type (archetype), hook pattern, topic (genre/note), first line, day.
+playbook, angle type (archetype), hook pattern, topic (genre/note), first line, day and posting time.
 Be concrete and honest; say when the sample is too small to be sure.
 Return JSON: {{"worked": ["max 4 bullets"], "didnt": ["max 3 bullets"],
 "do_next": ["max 3 specific instructions for the next posts"]}}""",

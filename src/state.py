@@ -5,7 +5,7 @@ from src import sheets
 
 VALID = {"proposed", "proposed_notified", "topic_approved", "revising", "drafted",
          "drafted_notified", "approved", "published", "rejected",
-         "proposed_set", "await_confirm"}
+         "proposed_set", "await_confirm", "scheduled"}
 
 # Every stage that means "something is in flight" — a set or an item that
 # hasn't reached a terminal stage (published/rejected). Ordered furthest-along
@@ -14,7 +14,7 @@ VALID = {"proposed", "proposed_notified", "topic_approved", "revising", "drafted
 # yet, so they're earlier in the pipeline than even a plain 'proposed' item.
 # Shared by main.py (command routing) and job1_propose.py (the in-flight lock)
 # so the two can't silently drift apart.
-INFLIGHT_STAGES = ("approved", "drafted", "drafted_notified", "revising",
+INFLIGHT_STAGES = ("approved", "scheduled", "drafted", "drafted_notified", "revising",
                     "topic_approved", "proposed_notified", "proposed",
                     "await_confirm", "proposed_set")
 

@@ -82,8 +82,11 @@ def build_prompt(trends, recent_themes, learnings, backlog, n=3):
     theme_block = "\n".join(f"- {t}" for t in recent_themes) or "(none yet)"
     backlog_block = "\n".join(
         f"- {b.get('idea','')} ({b.get('domain','')})" for b in backlog) or "(none)"
+    from src import schedule
     return f"""{_rules()}
 {style.format_bias()}
+{schedule.plan_text()}
+At least 2 of the angles must fit TODAY'S SLOT playbooks and brief.
 
 USER BACKLOG IDEAS (prioritize any that fit a trend):
 {backlog_block}
@@ -206,7 +209,9 @@ What worked before: {learnings or '(no data yet)'}
 CANDIDATE IDEAS:
 {listing}
 
-Pick the {n} best ideas for HER profile right now, in priority order. For each, explain in
+{__import__('src.schedule', fromlist=['plan_text']).plan_text()}
+Pick the {n} best ideas for HER profile right now, in priority order. Your #1 pick will be
+AUTO-PUBLISHED if she doesn't reply, so it MUST fit today's slot and be safe for her brand. For each, explain in
 one plain line why it builds her brand, and one line on rotation/timing. Prefer ideas where
 she can reveal something most people don't know. Avoid two picks on the same topic.
 Return JSON: {{"picks":[{{"i":0,"why_for_you":"...","rotation":"...","priority":1}}]}}"""

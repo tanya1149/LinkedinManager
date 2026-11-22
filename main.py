@@ -109,6 +109,17 @@ def _understand(text, cmd):
 
 @functions_framework.http
 def telegram_webhook(request):
+    # cron-job.org clock: /?tick=<TELEGRAM_WEBHOOK_SECRET> every 10 min (also keeps Render awake)
+    tick_key = request.args.get("tick") or request.headers.get("X-Tick-Secret")
+    if tick_key:
+        if tick_key != config.get("TELEGRAM_WEBHOOK_SECRET"):
+            return ("forbidden", 403)
+        try:
+            from src.scheduler import tick
+            return (f"tick: {tick(trigger, live=_live())}", 200)
+        except Exception as ex:
+            print(f"tick failed: {ex}", flush=True)
+            return (f"tick error: {ex}", 200)
     print("🚨 ALERT: Webhook was triggered by a message!", flush=True)
     # 1) authenticate: only Telegram knows the secret_token we set via setWebhook
     if request.headers.get(SECRET_HEADER) != config.get("TELEGRAM_WEBHOOK_SECRET"):
@@ -182,6 +193,28 @@ def telegram_webhook(request):
                 trigger("job2", item_id=it["id"])
                 tg_send("♻️ Restarting this topic with a clean draft — back shortly.")
             return ("", 200)
+
+        # reply helper: "reply to: <someone's comment>" -> 2 short replies in Tanya's voice
+        if cmd.startswith(("reply to:", "reply:", "comment:")):
+            from src.llm import chat_json
+            comment = text.split(":", 1)[1].strip()
+            out = chat_json("You write LinkedIn comment replies for Tanya, a sharp, warm growth strategist. Reply only JSON.",
+                            f"Someone commented on her post:\n\"{comment}\"\n\nWrite 2 different replies (max 35 words each): "
+                            "warm, specific to what they said, adds one small insight or asks a follow-up question so the "
+                            "conversation continues. No hashtags, no 'Great point!'. Return JSON: {\"replies\":[\"...\",\"...\"]}",
+                            temperature=0.8, role="creative", effort="low", max_tokens=800)
+            reps = out.get("replies", [])[:2]
+            tg_send("💬 Reply options (copy one):\n\n" + "\n\n".join(f"{i+1}. {r}" for i, r in enumerate(reps)))
+            return ("", 200)
+
+        # "post now" while a post is scheduled for later today
+        if cmd in ("post now", "publish now", "post it now"):
+            sched = state.list_by_stage("scheduled")
+            if sched:
+                state.set_stage(sched[0]["id"], "approved")
+                trigger("job3", item_id=sched[0]["id"], live=_live())
+                tg_send("🚀 Publishing now.")
+                return ("", 200)
 
         # ---------------- PLAIN-ENGLISH UNDERSTANDING ----------------
         # Free-form replies go through the AI: it works out the action (pick / approve /
