@@ -26,6 +26,9 @@ def _locked():
 
 
 def run(top_n=5, force_backlog_contains=None):
+    # every morning, BEFORE suggesting topics: update post numbers + learnings
+    from src.performance import morning_refresh
+    morning_refresh()
     reason = _locked()
     if reason:
         print(f"job1 SKIPPED — {reason}")

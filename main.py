@@ -79,6 +79,10 @@ def _understand(text, cmd):
     intent = understand(text, stage, n, ctx)
     if intent.get("action") == "simple":
         return text, cmd
+    if intent.get("action") == "metrics":
+        from src.performance import record_from_text
+        tg_send(record_from_text(text))
+        return None, None
     if intent.get("guideline"):
         guidelines.add(intent["guideline"], intent.get("scope") or "all", text)
         tg_send(f"📌 Saved for all future posts ({intent.get('scope') or 'all'}):\n{intent['guideline']}")

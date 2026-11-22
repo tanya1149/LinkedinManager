@@ -24,6 +24,13 @@ def understand(text, stage, n_options=0, context=""):
            "feedback": str, "guideline": str, "scope": str, "reply": str}"""
     if SIMPLE.match(text):
         return {"action": "simple"}
+    try:
+        from src.performance import pending_request
+        req = pending_request()
+    except Exception:
+        req = None
+    if req:
+        context += "\nOpen metrics check-in for: " + ", ".join(f"{p['key']} ({p['note'][:40]})" for p in req["posts"])
     from src.llm import chat_json
     user = f"""You are the assistant inside Tanya's LinkedIn content bot on Telegram.
 Situation: {GATES.get(stage, 'Nothing is waiting for her review.')}
@@ -40,6 +47,8 @@ Work out what she wants:
   "reject"  = drop it / none of these / start over with new ideas
   "revise"  = change this specific post or idea (put clear, actionable instructions in 'feedback')
   "new"     = she wants a fresh set of topics
+  "metrics" = she is reporting post numbers (impressions, reactions, comments, reposts, saves)
+              for the posts in the open metrics check-in, or says 'skip metrics'
   "none"    = only a general comment or standing rule, no action on the current item
 - guideline: ONLY if she states a lasting preference for ALL future posts ("from now on",
   "always", "never", "this is how I like my posts", "in general", "going forward").

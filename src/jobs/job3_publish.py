@@ -54,6 +54,13 @@ def run(item_id, dry_run=True):
         "domain": angle.get("domain", ""),
         "theme_signature": angle.get("theme_signature", ""),
         "format": fmt, "note": angle.get("headline", "")[:80],
+        # what made this post: used later to learn what works
+        "playbook": deck.get("playbook") or angle.get("playbook", ""),
+        "archetype": angle.get("archetype", ""), "genre": angle.get("genre", ""),
+        "hook_pattern": (deck.get("hook") or {}).get("pattern", ""),
+        "written_by": deck.get("written_by", ""),
+        "mom_score": (deck.get("mom_test") or {}).get("score", ""),
+        "first_line": str(deck.get("caption", "")).split("\n")[0][:120],
     })
     state.set_stage(item_id, "published", post_urn=urn)
     print(f"PUBLISHED {item_id} -> {urn}  (logged to Sheet)")

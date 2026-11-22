@@ -1,0 +1,262 @@
+"""
+Post performance: collect numbers for published posts, then turn them into learnings.
+
+Every morning job1 calls morning_refresh() BEFORE suggesting topics:
+  1. For posts 1-14 days old, try LinkedIn's official analytics API. This needs the
+     r_member_postAnalytics permission (LinkedIn "Community Management API" product).
+     Until LinkedIn approves that, the call is refused and we fall back to step 2.
+  2. Ask on Telegram for the numbers of posts that are 1-7 days old and still empty
+     (you can see them under each post: "View analytics"). Reply in any format.
+  3. learn(): compare what did well vs badly (format, playbook, angle type, hook pattern,
+     topic, model, day) and write plain-English insights into the sheet's Learnings cell,
+     which the idea generator and the strategist already read.
+"""
+import sys, os, re, json, time, datetime, urllib.parse
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import requests
+import config
+
+METRICS = ["impressions", "reactions", "comments", "reposts", "saves"]
+EXTRA_COLS = ["playbook", "archetype", "genre", "hook_pattern", "written_by", "mom_score",
+              "first_line", "metrics_source", "checked_on"]
+REQ_ID = "__metrics_req__"
+
+
+# ---------------------------------------------------------------- sheet helpers
+def _ws():
+    from src import sheets
+    return sheets._book().worksheet("Published")
+
+
+def _rows():
+    """[(sheet_row_number, record)] with any missing performance columns added to the header."""
+    from src import sheets
+    ws = _ws()
+    values = sheets._retry(ws.get_all_values)
+    header = values[0] if values else []
+    missing = [c for c in EXTRA_COLS if c not in header]
+    if missing:
+        header = header + missing
+        sheets._retry(ws.update, "A1", [header])
+    out = []
+    for i, row in enumerate(values[1:], start=2):
+        rec = {h: (row[j] if j < len(row) else "") for j, h in enumerate(header)}
+        out.append((i, rec))
+    return header, out
+
+
+def _write(header, row_no, updates):
+    from src import sheets
+    import gspread
+    ws = _ws()
+    cells = []
+    for k, v in updates.items():
+        if k in header:
+            cells.append(gspread.Cell(row_no, header.index(k) + 1, v))
+    if cells:
+        sheets._retry(ws.update_cells, cells, value_input_option="USER_ENTERED")
+
+
+def _num(v):
+    try:
+        return float(str(v).replace(",", "").strip())
+    except ValueError:
+        return None
+
+
+def engagement_rate(rec):
+    """Weighted engagement: comments, reposts and saves count more than a like."""
+    imp = _num(rec.get("impressions"))
+    if not imp:
+        return ""
+    score = sum((_num(rec.get(k)) or 0) * w for k, w in
+                (("reactions", 1), ("comments", 2), ("reposts", 3), ("saves", 3)))
+    return round(100 * score / imp, 2)
+
+
+def _age_days(rec):
+    try:
+        return (datetime.date.today() - datetime.date.fromisoformat(str(rec.get("date"))[:10])).days
+    except ValueError:
+        return 999
+
+
+def _urn(rec):
+    m = re.search(r"(urn:li:(?:share|ugcPost):\d+)", str(rec.get("post_link", "")))
+    return m.group(1) if m else None
+
+
+# ---------------------------------------------------------------- 1. official API
+_API_OK = {"checked": False, "ok": False}
+
+
+def fetch_api(urn):
+    """Numbers from LinkedIn's Member Post Analytics API, or None if not permitted."""
+    if _API_OK["checked"] and not _API_OK["ok"]:
+        return None
+    tok = config.get("LINKEDIN_ACCESS_TOKEN")
+    kind, pid = urn.split(":")[2], urn
+    H = {"Authorization": f"Bearer {tok}", "LinkedIn-Version": config.get("LINKEDIN_VERSION") or "202611",
+         "X-Restli-Protocol-Version": "2.0.0"}
+    out = {}
+    for qt, field in (("IMPRESSION", "impressions"), ("REACTION", "reactions"),
+                      ("COMMENT", "comments"), ("RESHARE", "reposts")):
+        url = ("https://api.linkedin.com/rest/memberCreatorPostAnalytics?q=entity"
+               f"&entity=({kind}:{urllib.parse.quote(pid, safe='')})&queryType={qt}&aggregation=TOTAL")
+        try:
+            r = requests.get(url, headers=H, timeout=20)
+        except requests.RequestException:
+            return None
+        if r.status_code in (401, 403):
+            _API_OK.update(checked=True, ok=False)
+            return None
+        if r.ok:
+            _API_OK.update(checked=True, ok=True)
+            els = r.json().get("elements", [])
+            out[field] = sum(int(e.get("count", 0) or 0) for e in els)
+    return out or None
+
+
+# ---------------------------------------------------------------- 2. Telegram check-in
+def ask_on_telegram(pending):
+    from src.notify import tg_send
+    from src import state
+    if not pending:
+        return
+    lines = ["📊 Quick check-in: how did these posts do? (LinkedIn → your post → View analytics)\n"]
+    req = []
+    for k, (row_no, rec) in enumerate(pending[:5], 1):
+        key = f"P{k}"
+        req.append({"key": key, "row": row_no, "link": rec.get("post_link", ""),
+                    "note": rec.get("note", "")[:70]})
+        lines.append(f"{key} · {rec.get('date','')} · {rec.get('note','')[:70]}\n   {rec.get('post_link','')}")
+    lines.append("\nReply in any format, e.g. 'P1: 4.2k impressions, 85 reactions, 12 comments, "
+                 "3 reposts, 9 saves'. Skip what you don't know. Reply 'skip metrics' to ignore.")
+    tg_send("\n".join(lines))
+    state.save_raw({"id": REQ_ID, "stage": "meta", "posts": req, "asked": time.time()})
+
+
+def pending_request():
+    from src import state
+    req = state.load_raw(REQ_ID) or {}
+    return req if req.get("posts") else None
+
+
+def record_from_text(text):
+    """Parse a free-form Telegram reply into numbers and save them. Returns a summary line."""
+    from src.llm import chat_json
+    from src import state
+    req = pending_request()
+    if not req:
+        return "No metrics request is open."
+    if text.strip().lower() in ("skip metrics", "skip", "no metrics"):
+        state.save_raw({"id": REQ_ID, "stage": "meta", "posts": []})
+        return "OK, skipped this round."
+    listing = "\n".join(f"{p['key']}: {p['note']}" for p in req["posts"])
+    out = chat_json("You turn messages into numbers. Reply only JSON.", f"""Posts awaiting numbers:
+{listing}
+
+Message: \"\"\"{text}\"\"\"
+Extract numbers per post key. '4.2k' = 4200, '1.1M' = 1100000. If only one post is listed
+and no key is given, it is P1. Leave out anything not mentioned.
+Return JSON: {{"P1": {{"impressions": 0, "reactions": 0, "comments": 0, "reposts": 0, "saves": 0}}}}""",
+                   temperature=0, role="strict", effort="low", max_tokens=800)
+    header, rows = _rows()
+    by_row = dict(rows)
+    saved, left = [], []
+    for p in req["posts"]:
+        nums = out.get(p["key"]) if isinstance(out, dict) else None
+        if not isinstance(nums, dict) or not any(nums.get(m) not in (None, "") for m in METRICS):
+            left.append(p); continue
+        upd = {m: int(float(nums[m])) for m in METRICS if nums.get(m) not in (None, "")}
+        rec = dict(by_row.get(p["row"], {}), **upd)
+        upd.update(engagement_rate=engagement_rate(rec), metrics_source="telegram",
+                   checked_on=datetime.date.today().isoformat())
+        _write(header, p["row"], upd)
+        saved.append(f"{p['key']} ({upd.get('impressions','?')} impressions, {upd.get('engagement_rate','?')}% engagement)")
+    state.save_raw({"id": REQ_ID, "stage": "meta", "posts": left, "asked": req.get("asked")})
+    msg = "📊 Saved: " + "; ".join(saved) if saved else "I couldn't find numbers in that."
+    if left:
+        msg += "\nStill missing: " + ", ".join(p["key"] for p in left)
+    return msg
+
+
+# ---------------------------------------------------------------- 3. learn
+def learn():
+    """Write 'what worked / what didn't' insights into the Learnings cell."""
+    from src import sheets
+    from src.llm import chat_json
+    header, rows = _rows()
+    data = [r for _, r in rows if _num(r.get("impressions"))]
+    if len(data) < 3:
+        print(f"  performance: only {len(data)} posts with numbers, need 3+ to learn")
+        return None
+    for r in data:
+        r["engagement_rate"] = r.get("engagement_rate") or engagement_rate(r)
+        try:
+            r["weekday"] = datetime.date.fromisoformat(str(r["date"])[:10]).strftime("%A")
+        except ValueError:
+            r["weekday"] = ""
+    keep = ["date", "weekday", "note", "first_line", "format", "playbook", "archetype", "genre",
+            "hook_pattern", "written_by", "mom_score"] + METRICS + ["engagement_rate"]
+    table = "\n".join(json.dumps({k: r.get(k, "") for k in keep}, ensure_ascii=False) for r in data[-30:])
+    out = chat_json("You are a LinkedIn growth analyst. Reply only JSON.", f"""Tanya's published posts
+with their LinkedIn numbers (engagement_rate is weighted: comments x2, reposts and saves x3):
+{table}
+
+Compare the best and worst posts. What patterns explain the difference? Look at format,
+playbook, angle type (archetype), hook pattern, topic (genre/note), first line, day.
+Be concrete and honest; say when the sample is too small to be sure.
+Return JSON: {{"worked": ["max 4 bullets"], "didnt": ["max 3 bullets"],
+"do_next": ["max 3 specific instructions for the next posts"]}}""",
+                   temperature=0.2, role="strict", effort="low", max_tokens=1500)
+    text = ("WHAT WORKED: " + " | ".join(out.get("worked", [])) +
+            "\nWHAT DIDN'T: " + " | ".join(out.get("didnt", [])) +
+            "\nDO NEXT: " + " | ".join(out.get("do_next", [])) +
+            f"\n(based on {len(data)} posts, updated {datetime.date.today().isoformat()})")
+    sheets.update_learnings(text)
+    return out
+
+
+# ---------------------------------------------------------------- morning routine
+def morning_refresh(notify=True):
+    """Fetch/ask for numbers, then refresh learnings. Never raises (job1 must still run)."""
+    from src.notify import tg_send
+    try:
+        header, rows = _rows()
+        api_hits, pending = 0, []
+        for row_no, rec in rows:
+            age = _age_days(rec)
+            urn = _urn(rec)
+            if not urn or "DRYRUN" in urn or not 1 <= age <= 14:
+                continue
+            if age > 7 and rec.get("impressions"):
+                continue                       # numbers settle after a week
+            nums = fetch_api(urn)
+            if nums:
+                rec.update(nums)
+                nums.update(engagement_rate=engagement_rate(rec), metrics_source="api",
+                            checked_on=datetime.date.today().isoformat())
+                _write(header, row_no, nums); api_hits += 1
+            elif not rec.get("impressions"):
+                pending.append((row_no, rec))
+        # first weeks: too little data to learn from, so also ask about older posts (newest first)
+        have = sum(1 for _, r in rows if _num(r.get("impressions")))
+        if have < 3 and len(pending) < 5:
+            older = [(n, r) for n, r in rows if _urn(r) and "DRYRUN" not in _urn(r)
+                     and not r.get("impressions") and _age_days(r) > 7 and (n, r) not in pending]
+            pending += list(reversed(older))[:5 - len(pending)]
+        print(f"  performance: {api_hits} posts updated from API, {len(pending)} need numbers")
+        if pending and notify and not pending_request():
+            ask_on_telegram(pending)
+        from src import sheets
+        before = (sheets.get_learnings() or "").split("\n(based on")[0]
+        out = learn()
+        after = (sheets.get_learnings() or "").split("\n(based on")[0]
+        if out and notify and after != before:     # only message when the lesson changed
+            tg_send("🧠 What your posts taught me:\n✅ " + "\n✅ ".join(out.get("worked", [])[:3]) +
+                    "\n❌ " + "\n❌ ".join(out.get("didnt", [])[:2]))
+        return out
+    except Exception as ex:
+        print(f"  WARN performance refresh failed: {ex}")
+        return None

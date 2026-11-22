@@ -38,6 +38,13 @@ anything goes out.
 8. **Gate 2 on Telegram** shows the post, visual, sources read, mom-test score and which
    AI model drafted it. **Publish (job3)** after approval.
 
+**Performance loop (every morning, before topics):** job1 first updates the numbers of
+posts from the last 1-14 days (LinkedIn API when permitted, otherwise a Telegram check-in
+you can answer in any format), computes a weighted engagement rate, and rewrites the
+**Learnings** cell with what worked, what didn't and what to do next. The idea generator
+and the strategist read that cell. New Published columns record what made each post
+(playbook, angle type, hook pattern, model, mom score, first line).
+
 Standing feedback ("from now on…") is saved in the sheet's **Guidelines** tab and applied
 to every future idea and draft. `content_direction.md` holds the editable style rules.
 
@@ -218,9 +225,10 @@ The cron (`.github/workflows/jobs.yml`) fires `job1` automatically twice a week.
   defaults in `src/llm.py` or set `<PROVIDER>_MODELS`.
 
 **Still to build:**
-- **Measure -> learn loop.** The strategist reads performance columns from the Published
-  tab if they exist, but nothing collects LinkedIn numbers automatically yet. Planned: ask
-  for impressions/reactions/comments/saves on Telegram ~48h after posting.
+- **Automatic LinkedIn numbers.** `src/performance.py` already calls LinkedIn's Member Post
+  Analytics API, but the app only has `w_member_social`. Add the "Community Management
+  API" product (scope `r_member_postAnalytics`) in the LinkedIn developer portal and
+  re-run `linkedin_auth.py` with that scope; until then numbers come via Telegram.
 - **Render free tier sleeps** after 15 minutes idle (30-60s first reply). Fix: a
   cron-job.org ping to the Render URL every 10 minutes.
 - **Groq free tier** has a low tokens-per-minute limit; adding Gemini/OpenRouter/NVIDIA
