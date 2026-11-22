@@ -5,28 +5,95 @@ multiple free sources, drafts posts in a defined voice, renders carousels/charts
 and publishes to LinkedIn — with two human approval checkpoints over Telegram before
 anything goes out.
 
-> **Status:** project was paused mid-build. See [Open Gaps](#open-gaps) before relying on
-> it to run unattended — at minimum, expect expired credentials after any long pause
-> (see that section).
+> **Status (Nov 2026):** running end to end: job1 (ideas) -> Gate 1 -> job2 (research +
+> draft) -> Gate 2 -> job3 (publish), on GitHub Actions + a Telegram webhook on Render.
+> See [Checks and self-healing](#checks-and-self-healing) and [Open Gaps](#open-gaps).
 
 ---
 
 ## What it does
 
-- Pulls trending topics from Google News, Hacker News, RSS feeds, and (optionally) Reddit —
-  all configured from a Google Sheet, no code changes needed to add/remove sources.
-- Picks 3 candidate angles per cycle, applying a senior-strategist analytical lens, tagged
-  by genre (growth/finance/AI/VC/etc.) and treatment (teardown/comparison/contrarian/etc.).
-  Never repeats a recent topic (theme-level dedup + genre rotation).
-- **Gate 1 (Telegram):** sends the 3 candidates; reply with a number to pick one (optionally
-  + free-text feedback to revise it first), or "no" to get a fresh set.
-- Drafts the full post in-voice and renders the matching visual (text / stat-card / chart /
-  9-image carousel) — picked automatically based on the topic, or steerable via feedback.
-- **Gate 2 (Telegram):** sends the final caption + visual for approval before it's published.
-- Publishes via the free LinkedIn API (text + up to 9 images), logs the result to a Google
-  Sheet for future non-repetition and (planned) performance learning.
-- Runs on GitHub Actions on a cron (free), so the heavy work doesn't depend on a laptop
-  being on.
+1. **Find sparks (job1).** Pulls about 200 headlines from ~25 news and official feeds
+   (ET, Mint, Business Standard, Moneycontrol, BusinessLine, Inc42, YourStory, BBC, RBI,
+   SEBI, Hacker News) plus Google Trends searches for India and the US. All feeds are
+   fetched in parallel (about 3 seconds).
+2. **Pitch angles, not topics.** Two different AI models pitch ideas in parallel. Each idea
+   states "everyone says" (the usual coverage) and "my read" (the deeper layer). A strict
+   critic scores every idea on 7 tests (specific, arguable, reader stakes, supportable,
+   fresh, simple, not-a-newsletter) and drops weak ones.
+3. **Strategist picks the top 5** for Tanya's brand, using recent posts for topic rotation
+   and any performance columns in the Published tab. Gate 1 on Telegram shows each pick
+   with "why for you" and a rotation note.
+4. **Research (job2).** Reads up to 6 related articles (max 2 per publisher) plus
+   Wikipedia background, in parallel. Facts are extracted with exact quotes; code checks
+   every quote really appears in the article. A number reported by 2+ publishers or an
+   official source is marked VERIFIED; lesser-known facts are flagged and put first.
+5. **Write.** One of 6 playbooks (teardown carousel, lateral take, data story, framework,
+   contrarian take, one chart). The post may only use numbers from the fact sheet.
+6. **Polish passes (each one guarded, see Checks below):** mom test (plain words, scored
+   0-100 and rewritten if under 75), hook engine (6 proven hook patterns, best one goes on
+   line 1), and a number check that removes any figure not in the fact sheet.
+7. **Visuals.** Carousel slides, a story-matched chart (trend, ranking, before/after,
+   share of total, gap vs benchmark), or a portrait 1080x1350 hook card for text posts.
+8. **Gate 2 on Telegram** shows the post, visual, sources read, mom-test score and which
+   AI model drafted it. **Publish (job3)** after approval.
+
+Standing feedback ("from now on…") is saved in the sheet's **Guidelines** tab and applied
+to every future idea and draft. `content_direction.md` holds the editable style rules.
+
+## Talking to the bot (Telegram)
+
+Plain English works at every step. Examples:
+- "let's do the soda one but focus on kirana margins" -> picks that topic with the change
+- "hook is boring, open with the 13-year wait" -> redrafts (job2)
+- "love it, post it" -> publishes (job3)
+- "from now on never use hashtags" -> saved as a standing rule (📌 confirmation)
+
+Short replies ("2", "ok", "no") and commands still work: `/new`, `/retry`, `/restart`, `?`.
+
+## AI providers (rotation + failover)
+
+`src/llm.py` speaks one OpenAI-style API to several providers. A provider turns on when
+its key is set (GitHub secret + Render env var): `LLM_API_KEY` (Groq), `GEMINI_API_KEY`,
+`OPENROUTER_API_KEY`, `NVIDIA_API_KEY`, `MISTRAL_API_KEY`, `CEREBRAS_API_KEY`,
+`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`. Creative calls rotate across models for
+variety; checking calls prefer reliable ones. Busy (429/503) or retired (404/410) models
+are skipped automatically. Override models with e.g. `GEMINI_MODELS=...`, and order with
+the repo variable `LLM_PROVIDERS=groq,gemini`.
+
+## Checks and self-healing
+
+**Before code goes live**
+- `tests/test_smoke.py`: 97 cases run the whole drafting pipeline with a fake AI that
+  returns broken answers (slides as text, no slides, 14 slides, crashing rewrites,
+  nonsense). Nothing may crash and every result must be publishable.
+  Run locally: `python -m pytest -q tests/test_smoke.py` (no keys needed).
+- `.github/workflows/ci.yml` runs the smoke tests and an undefined-name scan (pyflakes)
+  on every push. A broken change shows a red ✗ on GitHub.
+- Render auto-deploy is set to **"After CI Checks Pass"**, so a broken change never
+  reaches the Telegram bot.
+
+**While running (auto-correcting)**
+- Every optional AI pass runs on a copy of the post. If it crashes or breaks the layout,
+  the last good version is kept and Gate 2 says which step was skipped (`src/guard.py`).
+- `autofix()` repairs layout problems (adds a missing cover or closing slide, trims to 9
+  slides) or downgrades instead of failing (too few slides or no verified number -> text
+  post).
+- job2 retries once in safe mode if drafting fails; if the visual can't render, it retries
+  and then sends a text post.
+- The watchdog restarts a job stuck for 15+ minutes, up to 2 times, before asking you.
+- The webhook falls back to the simple reply parser if the AI can't read a message.
+- Google Sheets reads are cached and retried, staying under the 60-reads-per-minute limit.
+- LLM calls fail over across providers; when all are busy, it waits once and retries.
+
+**Quick health checks**
+| Check | How |
+|---|---|
+| Tests pass | GitHub -> Actions -> "tests" workflow is green |
+| Bot reachable | `python set_webhooks.py --info` (no `last_error_message`) |
+| AI keys work | `python -m src.llm` (lists available models, makes 3 test calls) |
+| Content rules load | `python src/direction.py` |
+| Mom-test scorer | `python src/simplify.py` |
 
 ## Architecture (quick version)
 
@@ -141,48 +208,20 @@ The cron (`.github/workflows/jobs.yml`) fires `job1` automatically twice a week.
 
 ## Open Gaps
 
-**Start here after any long pause — credentials rot first:**
-- **LinkedIn access token** has no refresh token and expires in ~60 days. If it's been
-  longer than that since last use, re-run `linkedin_auth.py` before anything else will
-  publish. (Combine with an account switch if needed — see `SWITCH_LINKEDIN_ACCOUNT.md`.)
-- **`GH_PAT`** (fine-grained GitHub token) has its own expiry (set at creation, often
-  30–90 days). If job triggers or image commits start failing with 401/403, check/renew it
-  first at GitHub → Settings → Developer settings → Fine-grained tokens.
-- **Groq model name** — if LLM calls 404 (not 401), the hardcoded model string in
-  `src/llm.py` (`MODEL = "..."`) has likely been deprecated by Groq. Check current model
-  names at console.groq.com/docs/models and update.
-- **Groq key** has been auto-revoked once before (suspected leak via a public repo
-  history) — confirm the repo is **private**, and confirm the current `LLM_API_KEY`
-  still works (`python -m src.llm`) before assuming it's a model issue.
+**Credentials that expire (check first after a long pause):**
+- **LinkedIn access token**: expires in about 60 days. Re-run `linkedin_auth.py`
+  (see `SWITCH_LINKEDIN_ACCOUNT.md` to change account).
+- **`GH_PAT`**: fine-grained token with its own expiry. It does not have the "Workflows"
+  permission, so changes to `.github/workflows/*` must be pushed from your own machine
+  (VS Code -> Sync Changes).
+- **Free AI models get retired** often. Retired models are skipped automatically; update
+  defaults in `src/llm.py` or set `<PROVIDER>_MODELS`.
 
-**Incomplete features:**
-- **Webhook wiring is unverified/incomplete.** The bot was mid-refactor from a polling
-  loop to a Telegram webhook (`src/notify.py`, `set_webhook.py`). `telegram_bot.py`'s
-  `main()` is a stub. Confirm with Telegram's `getWebhookInfo` whether a live endpoint is
-  actually registered; if not, the interim path is running things manually/locally rather
-  than expecting the bot to react on its own.
-- **Anti-abuse lockout not built.** Nothing currently stops `job1` from being triggered
-  again while a proposal set is still open, which previously caused a concurrent-run race
-  (two job1s competing for the same rate-limited feeds). Needs a lock/cooldown.
-- **Batch-of-3 Gate 1 flow is unverified end-to-end.** The number-reply / number+feedback /
-  reject-all logic (`handle_set_reply`, `parse_pick`, etc.) exists but hasn't been
-  confirmed working through a live webhook delivery.
-- **No MEASURE → LEARN loop.** This is the biggest missing feature relative to the original
-  goal. Metric columns exist in the `Published` tab, but nothing collects engagement
-  numbers or feeds them back into topic selection. Planned: ask for the 4 native LinkedIn
-  numbers via Telegram ~48h after a post, compute engagement rate, have a weekly LLM pass
-  rewrite the `Learnings` cell that the Decide step reads.
-
-**Minor / cosmetic:**
-- Reddit is disabled as a trend source (hit 403s on anonymous access; a Reddit API key
-  would fix it — not set up). Four other sources already clear the minimum-trends floor,
-  so this is optional.
-- `requirements.txt` has tightly pinned versions from a specific Python build; worth
-  loosening or regenerating against Python 3.12 if installs ever break on a new runner.
-- Local fallback (`data/ledger.json`) throws a cosmetic warning if the directory doesn't
-  exist when the Sheet is unreachable — harmless, just noisy in logs.
-- Carousel visuals are clean but plain (no hand-drawn doodle/brush-stroke accents from the
-  original brand spec) — deferred as polish, not a blocker.
-
-For full historical context on *why* each decision was made (the architecture debates,
-the secret-handling saga, the source diversity investigation, etc.), see `context.md`.
+**Still to build:**
+- **Measure -> learn loop.** The strategist reads performance columns from the Published
+  tab if they exist, but nothing collects LinkedIn numbers automatically yet. Planned: ask
+  for impressions/reactions/comments/saves on Telegram ~48h after posting.
+- **Render free tier sleeps** after 15 minutes idle (30-60s first reply). Fix: a
+  cron-job.org ping to the Render URL every 10 minutes.
+- **Groq free tier** has a low tokens-per-minute limit; adding Gemini/OpenRouter/NVIDIA
+  keys spreads the load. Drafts take about 2-4 minutes end to end.
