@@ -8,6 +8,25 @@ from src import blobstore
 from src.notify import send_gate2, tg_send
 from src import research
 
+
+def build_first_comment(deck):
+    """First comment = where the facts came from (links in the post body cut reach,
+    links in the first comment don't). Max 3 sources, one per publisher."""
+    srcs, seen = [], set()
+    for x in deck.get("sources") or []:
+        pub, url = x.get("publisher", ""), x.get("url", "")
+        if not url or pub in seen or "news.google.com" in url:
+            continue
+        seen.add(pub)
+        srcs.append(f"• {pub}: {x.get('title', '')[:80]}\n{url}")
+        if len(srcs) == 3:
+            break
+    if not srcs:
+        return ""
+    return ("Sources I went through for this 👇\n\n" + "\n\n".join(srcs) +
+            "\n\nSeen a number I missed? Drop it below.")
+
+
 def run(item_id):
     try:
         item = state.load(item_id)
@@ -47,6 +66,7 @@ def run(item_id):
         if unchecked:
             deck.setdefault("_quality_notes", []).append(
                 "numbers not found in the verified fact sheet, please check: " + ", ".join(unchecked[:8]))
+        deck["first_comment"] = build_first_comment(deck)
         deck["fact_summary"] = [f"{f['claim']} ({f['status']}; " + ", ".join(x["publisher"] for x in f["sources"]) + ")"
                                 for f in angle["research"].get("facts", [])[:8]]
         if deck.get("_quality_notes"):

@@ -67,6 +67,17 @@ def run(item_id, dry_run=True):
     if not dry_run:
         from src.notify import tg_send
         tg_send(f"✅ Published to LinkedIn:\nhttps://www.linkedin.com/feed/update/{urn}")
+        fc = (deck.get("first_comment") or "").strip()
+        if fc:
+            try:
+                from src.linkedin_client import post_comment
+                post_comment(urn, fc)
+                tg_send("💬 First comment added.")
+            except Exception as ex:   # never fail the publish because of the comment
+                tg_send(f"⚠️ Post is live, but the first comment failed ({str(ex)[:120]}). "
+                        f"Paste it yourself:\n\n{fc}")
+    elif deck.get("first_comment"):
+        print(f"  [DRY] would add first comment ({len(deck['first_comment'])} chars)")
     return urn
 
 if __name__ == "__main__":

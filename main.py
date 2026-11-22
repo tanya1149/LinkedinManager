@@ -76,6 +76,13 @@ def _understand(text, cmd):
         ctx = "Current draft starts: " + str((item.get("deck") or {}).get("caption", ""))[:300]
     else:
         stage, n, ctx = "idle", 0, ""
+    # quick edit at Gate 2: drop the automatic first comment without redrafting the post
+    import re as _re
+    if stage == "drafted" and item and _re.search(r"\b(no|skip|without|drop|remove)\b.{0,12}\bfirst comment\b", text, _re.I):
+        deck = dict(item.get("deck") or {}, first_comment="")
+        state.set_stage(item["id"], item["stage"], deck=deck)
+        tg_send("👍 No first comment for this post. Reply 'ok' to publish.")
+        return None, None
     intent = understand(text, stage, n, ctx)
     if intent.get("action") == "simple":
         return text, cmd

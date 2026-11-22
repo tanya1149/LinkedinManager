@@ -101,6 +101,9 @@ def send_gate2(item):
         verdict = "✅ passes" if mt.get("score", 0) >= 75 else "⚠️ still hard to read"
         tg_send(f"👩 MOM TEST: {mt.get('score')}/100 {verdict}"
                 + ("".join(f"\n• {i}" for i in mt.get("issues", [])[:3]) if mt.get("issues") else ""))
+    if deck.get("first_comment"):
+        tg_send("💬 FIRST COMMENT (posted automatically right after publishing):\n\n"
+                + deck["first_comment"] + "\n\n(Reply 'no first comment' to drop it for this post.)")
     srcs = deck.get("sources") or []
     if srcs:                                  # so you can check the facts before approving
         lines = [f"• {s_.get('publisher','')}: {s_.get('title','')[:70]}\n  {s_.get('url','')}" for s_ in srcs[:8]]
