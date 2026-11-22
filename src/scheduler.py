@@ -1,12 +1,14 @@
 """
-The clock. cron-job.org is only the alarm: it calls the Render webhook with ?tick=<secret>
+The clock. cron-job.org is only the alarm: it calls the Render webhook with ?tick=1
 at a few fixed times. Render runs tick(), which decides what is due and starts the right
 GitHub Actions job (job1 ideas, job2 draft, job3 publish). Two cron-job.org jobs, Mon-Fri:
 
+  "Wake"     07:50                        wakes the free Render app so 08:00 isn't a cold start
   "Morning"  08:00, 08:15, 08:30, 08:45   start ideas at 08:00; auto-pick #1 from 08:30;
                                           keeps Render awake 08:00-09:00 for your replies
-  "Publish"  10:00-16:30 on the hour and half hour of 10, 11, 12, 16
-                                          publishes at the first tick after today's slot
+  "Publish"  :00 :05 :30 :35 of 10, 11, 12, 16 h
+                                          the :00/:30 call wakes Render, the :05/:35 call
+                                          publishes if today's slot has passed
 
 Each step changes the item's stage BEFORE starting a job, so extra ticks can't double-post.
 """

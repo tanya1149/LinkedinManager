@@ -27,6 +27,9 @@ NEW_CMDS = ("/new", "/propose")
 NONTERMINAL = state.INFLIGHT_STAGES
 
 
+_LAST_TICK = 0.0
+
+
 def _live():
     return str(config.get("LIVE_POSTING") or "").lower() in ("1", "true", "yes", "live")
 
@@ -109,11 +112,14 @@ def _understand(text, cmd):
 
 @functions_framework.http
 def telegram_webhook(request):
-    # cron-job.org clock: /?tick=<TELEGRAM_WEBHOOK_SECRET> every 10 min (also keeps Render awake)
-    tick_key = request.args.get("tick") or request.headers.get("X-Tick-Secret")
-    if tick_key:
-        if tick_key != config.get("TELEGRAM_WEBHOOK_SECRET"):
-            return ("forbidden", 403)
+    # cron-job.org clock: GET /?tick=1 at fixed times. It needs no secret because a tick can
+    # only do what is already due by the schedule (and nothing twice); it is throttled so a
+    # flood of calls can't burn the Google Sheets quota.
+    if request.args.get("tick") is not None or request.headers.get("X-Tick-Secret"):
+        global _LAST_TICK
+        if time.time() - _LAST_TICK < 120:
+            return ("tick: throttled", 200)
+        _LAST_TICK = time.time()
         try:
             from src.scheduler import tick
             return (f"tick: {tick(trigger, live=_live())}", 200)
