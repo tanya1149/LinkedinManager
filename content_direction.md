@@ -66,6 +66,11 @@ Never propose these:
 
 ## FOR WRITING
 
+- CONTEXT FIRST, THEN CLEVER. Line 1 may be catchy but must name the subject (EV chargers,
+  Apple). Line 2 says plainly who did what, to whom, where (e.g. 'Indian app makers have sued
+  Apple in the Bombay High Court over its tap-to-share rule'). The picture carries the topic
+  too. A reader who missed the news must know what the post is about before the 'see more'.
+
 **Sell Tanya without selling.** She is a sharp marketer, not a nerd. The best marketing doesn't feel like marketing: the reader just thinks "I didn't know that" and "I should follow her". Every post should leave the reader with one fact they will repeat to a friend.
 
 - Lead with the least-known fact in the fact sheet, not the headline number everyone has already seen.

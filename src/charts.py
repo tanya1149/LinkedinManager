@@ -406,7 +406,7 @@ def render_stat_card(card, mode="A", outpath="data/output/stat_card.png"):
     """
     Portrait 1080x1350 "hook card" (4:5 takes the most room in the LinkedIn feed).
     Editorial layout: hook headline -> one huge number -> what it is -> 'vs' reference -> so-what.
-    card fields: headline, big_stat, label, compare {value, label}, context, source
+    card fields: topic, headline, big_stat, label, compare {value, label}, context, source
     """
     os.makedirs(os.path.dirname(outpath) or ".", exist_ok=True)
     c = get_modes()[mode]
@@ -416,6 +416,9 @@ def render_stat_card(card, mode="A", outpath="data/output/stat_card.png"):
     x0 = 0.08
     # accent bar + hook headline
     fig.add_artist(plt.Rectangle((0, 0.985), 1, 0.015, color=c["accent"], transform=fig.transFigure))
+    if card.get("topic"):     # what this is about, so the card makes sense on its own
+        fig.text(x0, 0.955, str(card["topic"]).upper()[:48], color=c["accent"], fontsize=22,
+                 fontfamily=BODY, fontweight="bold", va="top")
     head = _wrap(card.get("headline", ""), 22)
     fig.text(x0, 0.92, head, color=c["text"], fontsize=50, fontfamily=HEAD, fontweight="bold",
              va="top", linespacing=1.1)

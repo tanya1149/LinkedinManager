@@ -111,6 +111,12 @@ def send_gate2(item):
         pass
     if deck.get("written_by"):
         tg_send(f"✍️ Drafted by {deck['written_by']} · reply with changes to redraft (the redraft may use a different AI model)")
+    cx = deck.get("context") or {}
+    if cx:
+        ok = not str(cx.get("checked", "")).startswith("STILL")
+        tg_send(f"🧭 CONTEXT CHECK {'✅' if ok else '⚠️'}: is it clear what this is about?\n"
+                f"Topic: {cx.get('topic','')}\nStory: {cx.get('context_line','')}"
+                + ("" if cx.get("checked") == "clear" else f"\n({cx.get('checked')})"))
     mt = deck.get("mom_test") or {}
     if mt:
         verdict = "✅ passes" if mt.get("score", 0) >= 75 else "⚠️ still hard to read"

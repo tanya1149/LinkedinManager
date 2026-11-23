@@ -72,3 +72,52 @@ def test_webhook_module_imports():
     builtins = set(dir(__builtins__)) if isinstance(__builtins__, dict) is False else set(__builtins__)
     missing = called - defined - imported - builtins - {"print", "len", "str", "int", "dict", "list", "set"}
     assert not missing, f"main.py calls undefined functions: {missing}"
+
+
+# ---- context guard: the subject must be clear in 2 lines and on the visual ----
+def _ev_brief():
+    return {"topic": "EV charging in India", "who": [],
+            "what": "Drivers fight over too few public EV chargers",
+            "context_line": "India has too few public EV chargers, so drivers queue and fight over them.",
+            "keywords": ["EV charger", "EV charging", "electric car"]}
+
+
+def test_context_flags_hook_without_subject():
+    from src import context as ctx
+    deck = {"format": "stat-card", "caption": "This isn't an etiquette crisis. It's a pricing failure.\nEveryone blames drivers.",
+            "card": {"headline": "It's a pricing failure", "big_stat": "10.6M", "label": "needed"}}
+    found = ctx.issues(deck, _ev_brief())
+    assert any("topic" in f for f in found) and any("visual" in f for f in found)
+
+
+def test_context_ensure_fixes_caption_and_card():
+    from src import context as ctx
+    deck = {"format": "stat-card", "caption": "This isn't an etiquette crisis. It's a pricing failure.\nEveryone blames drivers.",
+            "card": {"headline": "It's a pricing failure", "big_stat": "10.6M", "label": "needed"}}
+    out = ctx.ensure(deck, _ev_brief())
+    lines = out["caption"].split("\n")
+    assert lines[0].startswith("This isn't")              # hook kept
+    assert "EV chargers" in lines[1]                         # context line added as line 2
+    assert out["card"]["topic"] == "EV charging in India"
+    assert ctx.issues(out, _ev_brief()) == []
+
+
+def test_context_cover_gets_kicker():
+    from src import context as ctx
+    b = {"topic": "Apple lawsuit in India", "who": ["Apple"], "what": "x",
+         "context_line": "Indian app makers have sued Apple in the Bombay High Court over its app-sharing rules.",
+         "keywords": ["Apple", "lawsuit"]}
+    deck = {"format": "carousel", "caption": "A 781-page fight isn't about privacy.\nIt's about rent.",
+            "slides": [{"type": "cover", "kicker": "TEARDOWN", "title": "A 781-page fight", "subtitle": "rent"},
+                       {"type": "content"}, {"type": "cta"}]}
+    out = ctx.ensure(deck, b)
+    assert out["slides"][0]["kicker"] == "Apple lawsuit in India"
+    assert "Apple" in out["caption"].split("\n")[1]
+
+
+def test_context_clear_post_untouched():
+    from src import context as ctx
+    cap = "India's EV chargers are a pricing problem, not bad manners.\nToo few public EV chargers means queues."
+    deck = {"format": "text", "caption": cap}
+    out = ctx.ensure(deck, _ev_brief())
+    assert out["caption"] == cap and out["context"]["checked"] == "clear"

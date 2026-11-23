@@ -106,7 +106,7 @@ last. cta: 'Save this for your next ___' + a specific question.""",
         "goal": "saves + 'never thought of it this way' comments",
         "use_when": "one company, product, deal or trend can be opened up layer by layer",
         "structure": """PLAYBOOK = TEARDOWN ('let's open this up'), 6-8 slides:
-1. cover: the surprising claim; kicker = 'TEARDOWN' or the company name; subtitle hints at the hidden layer.
+1. cover: the surprising claim; kicker = the company or topic (never just 'TEARDOWN'); subtitle says what happened in plain words.
 2. content 'What everyone sees': the surface story in plain words (the news, ONE slide only).
 3-5. one content slide per layer underneath, each going deeper:
      how it really works -> who pays and who earns -> what has to stay true for it to work.
@@ -194,10 +194,11 @@ Pick the single most arresting REAL public stat from the angle, and pair it with
 comparison number so the reader feels the scale.
 Return JSON in the 'post' object: {{"format":"stat-card","mode":"A or B",
 "caption":"<{cap_spec}>",
-"card":{{"headline":"the hook, max 10 words, same idea as caption line 1",
+"card":{{"topic":"what this is about, 2-5 plain words, e.g. 'EV charging in India'",
+"headline":"the hook, max 10 words, same idea as caption line 1, names the subject",
 "big_stat":"e.g. $4T (max 6 characters)","label":"what it measures (max 6 words)",
 "compare":{{"value":"e.g. $3.5T","label":"the reference point (max 6 words)"}},
-"context":"one sharp line on why it matters (max 14 words)",
+"context":"who did what, in plain words (max 14 words)",
 "source":"publisher + year"}}}}
 {common}""",
 
@@ -362,7 +363,15 @@ HOOK_PATTERNS = """Proven hook patterns (pick the best fit; max 12 words; everyd
 - the reframe: 'X isn't a Y story. It's a Z story.'"""
 
 
-def _best_hook(deck, angle):
+def _hook_subject_rule(brief):
+    if not brief or not brief.get("keywords"):
+        return ""
+    return ("EVERY hook must name the subject in plain words, using one of: "
+            + ", ".join(brief["keywords"]) + f". Catchy is good, but a reader must know it is about "
+            f"{brief['topic']} from line 1 alone.")
+
+
+def _best_hook(deck, angle, brief=None):
     """Write 6 hooks with different proven patterns, pick the one a mindless scroller
     would stop for, and put it on line 1 (and on the cover/card)."""
     cap = deck.get("caption", "")
@@ -378,6 +387,7 @@ Write 6 first lines for this post, each using a DIFFERENT pattern. Imagine someo
 scrolling LinkedIn on autopilot: which line makes them stop and tap 'see more'?
 It must be true to the post (no new numbers beyond those in the caption) and pass the
 mom test (a non-business reader gets it instantly). Then pick the best one.
+{_hook_subject_rule(brief)}
 Return JSON: {{"hooks":[{{"text":"...","pattern":"..."}}],"best":0,"why":"one line"}}"""
     try:
         out = chat_json(system_write(), user, temperature=0.9, role="creative")
@@ -386,6 +396,11 @@ Return JSON: {{"hooks":[{{"text":"...","pattern":"..."}}],"best":0,"why":"one li
     except Exception as ex:
         print(f"  WARN hook pass failed: {ex}")
         return deck
+    if brief and brief.get("keywords"):
+        from src.context import _has
+        named = [h for h in hooks if _has(h["text"], brief["keywords"])]
+        if best not in named:
+            best = named[0] if named else None   # a hook that hides the subject is never used
     if not best or len(best["text"]) > 95:
         return deck
     # reject hooks that bring jargon back
@@ -467,6 +482,12 @@ My read (Tanya's deeper layer, the heart of the post): {angle.get('my_read','?')
 CRITICAL TIME ANCHOR: The current date is {current_date}. All statistics, market sizing, and trend references MUST reflect the 2025-2026 reality. You are strictly forbidden from citing 2023 or 2024 data to describe the 'current' state of the market. If recent data is unavailable, frame the trend contextually without faking recent numbers.
 """
 
+    # CONTEXT: who/what/where in plain words, so a catchy hook never hides the subject
+    from src import context as ctx
+    brief = ctx.brief(angle, chat_json=chat_json)
+    user += "\n" + ctx.RULE.format(context_line=brief["context_line"]) + \
+            f"\nTopic: {brief['topic']} | Who: {', '.join(brief['who']) or '-'} | What happened: {brief['what']}\n"
+
     # Base format spec FIRST (the default template)...
     user += f"\n{get_format_instructions(fmt)}\n"
     user += f"\nWRITING DIRECTION (from top-performer teardown):\n{for_writing()}\n"
@@ -535,8 +556,9 @@ EXPECTED JSON SCHEMA:
         deck = guarded("plain-language rewrite",
                        lambda d: normalize(simplify(d, angle, chat_json=chat_json, system=system_write())), deck)
         deck["format"] = fmt
-        deck = guarded("hook", _best_hook, deck, angle)
+        deck = guarded("hook", _best_hook, deck, angle, brief)
     deck = guarded("number check", _repair_unverified_numbers, deck, angle, fmt)
+    deck = guarded("context", ctx.ensure, deck, brief, chat_json)          # last word: subject must be clear
     deck = autofix(deck, fallback_caption=str(deck.get("caption") or ""))
     fmt = deck["format"]
     if isinstance(deck.get("caption"), str):
