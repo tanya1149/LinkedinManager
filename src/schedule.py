@@ -15,8 +15,7 @@ import datetime
 
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
-# weekday: 0 = Monday. Changing a time? Also change that day's cron-job.org job
-# ('LinkedIn post - <Day> <time>', calls at the slot and slot+10).
+# weekday: 0 = Monday. Keep times on :00 or :30 (the clock runs every 30 min).
 DAY_PLAN = {
     0: {"time": "12:30", "label": "Witty Monday",
         "playbooks": ["witty-trend", "lateral-take"],

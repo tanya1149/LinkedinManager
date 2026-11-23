@@ -1,20 +1,15 @@
 """
-The clock. cron-job.org is only the alarm: it calls the Render webhook with ?tick=1
-at a few fixed times. Render runs tick(), which decides what is due and starts the right
-GitHub Actions job (job1 ideas, job2 draft, job3 publish). cron-job.org jobs (IST):
+The clock. cron-job.org calls the GitHub API every 30 min (Mon-Fri 08:00-17:30 IST) to
+start the "watchdog" workflow, which runs tick() after its stuck-job check. GitHub never
+sleeps, so nothing depends on waking the free Render app (on 23 Nov Render answered
+cron-job.org's calls with 503 and never woke up). tick() decides what is due:
 
-  "Wake"     Mon-Fri 07:50, 07:53       wakes the free Render app so 08:00 isn't a cold start
-                                        (two calls so a slow cold start never counts as
-                                        repeated failures on cron-job.org)
-  "Morning"  Mon-Fri 08:00, 08:15, 08:30
-                                        ideas at 08:00; keeps Render awake for replies;
-                                        auto-pick #1 at 08:30
-  "post-Mon".."post-Fri"  slot and slot+10 on that weekday only
-                                        the first call wakes Render (and usually publishes),
-                                        the second is the backup
+  08:00   start ideas (job1), once a day
+  08:30+  no reply for 30 min -> auto-pick #1 and draft it (job2)
+  slot    publish today's draft (job3); all slots are on :00 or :30
 
-Any tick after 08:30 also auto-picks, so a missed morning call still ends in a post.
-If a time in schedule.DAY_PLAN changes, change that day's cron job too.
+Render still serves Telegram replies; its /?tick=1 endpoint is kept for manual use.
+If a time in schedule.DAY_PLAN changes, keep it on :00 or :30.
 
 Each step changes the item's stage BEFORE starting a job, so extra ticks can't double-post.
 """
