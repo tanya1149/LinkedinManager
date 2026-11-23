@@ -41,5 +41,27 @@ def run():
             state.set_stage(it["id"], st, warned=True)
 
 
+def clock():
+    """The posting clock runs here too (not only on Render).
+
+    cron-job.org calls GitHub every 30 min to start this workflow, and GitHub never
+    sleeps. Render's free tier answered cron-job.org with '503' without waking up
+    (23 Nov), so the schedule must not depend on Render. tick() is idempotent:
+    extra runs never post twice."""
+    import os
+    from src.scheduler import tick
+    from src.gh_trigger import trigger
+    live = (os.environ.get("LIVE_POSTING") or "true").lower() in ("1", "true", "yes", "live")
+    print("clock:", tick(trigger, live=live))
+
+
 if __name__ == "__main__":
-    run()
+    for step in (run, clock):          # one failing never stops the other
+        try:
+            step()
+        except Exception as e:
+            print(f"{step.__name__} failed: {e!r}")
+            try:
+                tg_send(f"🚨 {step.__name__} hit an error: {str(e)[:200]}")
+            except Exception:
+                pass
