@@ -131,3 +131,17 @@ def test_little_text_escapes_reserved_chars():
     for esc in ("\\*now\\*", "\\@x", "\\[y\\]", "a\\_b"):
         assert esc in out
     assert "#IPOInsights" in out and "\\# x" in out
+
+
+def test_first_comment_skips_off_topic_facts():
+    from src.jobs.job2_draft import build_first_comment
+    deck = {"caption": "SEBI bans the unofficial IPO price guide.\nMore.",
+            "context": {"topic": "SEBI IPO grey market ban", "keywords": ["SEBI", "grey market", "GMP"]}}
+    research = {"facts": [
+        {"claim": "Snapdeal bought Unicommerce for more than $40 million", "value": "$40 million",
+         "status": "verified", "surprise": 5, "sources": [{"publisher": "Wikipedia", "url": "https://w/x"}]},
+        {"claim": "SEBI told brokers to stop publishing grey market premium figures", "value": "",
+         "status": "verified", "surprise": 4, "sources": [{"publisher": "Economic Times", "url": "https://et/y"}]}]}
+    out = build_first_comment(deck, research)
+    assert "Snapdeal" not in out and "Wikipedia" not in out
+    assert "Economic Times" in out

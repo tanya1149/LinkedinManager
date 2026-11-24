@@ -18,7 +18,15 @@ def build_first_comment(deck, research=None):
     caption = str(deck.get("caption", ""))
     digits = lambda v: (_re.search(r"\d[\d,]*\.?\d*", str(v or "")) or [""])[0].replace(",", "")
     used = [f for f in facts if digits(f.get("value")) and digits(f.get("value")) in caption.replace(",", "")]
-    ordered = used + [f for f in facts if f not in used and f.get("status") == "verified"]
+    # anything not in the post must still be ABOUT the post's subject (24 Nov: a SEBI post got
+    # a 'Bonus' about Snapdeal buying Unicommerce, because research had skimmed that article)
+    from src.context import _has
+    cx = deck.get("context") or {}
+    keys = list(cx.get("keywords") or []) + [w for w in _re.findall(r"[A-Za-z]{4,}", str(cx.get("topic", "")))]
+    if not keys:
+        keys = [w for w in _re.findall(r"\b[A-Z][A-Za-z]{2,}\b", caption.split("\n")[0])][:4]
+    on_topic = lambda f: bool(keys) and _has(f"{f.get('claim','')} {f.get('quote','')}", keys)
+    ordered = used + [f for f in facts if f not in used and f.get("status") == "verified" and on_topic(f)]
     srcs, seen = [], set()
     titles = {x.get("url"): x.get("title", "") for x in deck.get("sources") or []}
     for f in ordered:
@@ -33,7 +41,7 @@ def build_first_comment(deck, research=None):
             break
     if not srcs:
         return ""                       # nothing solid to point to: no comment
-    extra = next((f for f in facts if int(f.get("surprise") or 0) >= 4 and f not in used), None)
+    extra = next((f for f in facts if int(f.get("surprise") or 0) >= 4 and f not in used and on_topic(f)), None)
     bonus = f"Bonus: {extra['claim'][:110]}\n\n" if extra else ""
     return (bonus + "Sources:\n" + "\n".join(srcs[:2]))
 
