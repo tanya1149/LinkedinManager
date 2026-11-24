@@ -23,11 +23,31 @@ def get_person_urn():
     sub = r.json()["sub"]
     return f"urn:li:person:{sub}"
 
+_RESERVED = set("\\|{}@[]()<>*_~")
+
+
+def little_text(text):
+    """LinkedIn's Posts API reads 'commentary' as 'little text': ( ) [ ] { } < > @ | * _ ~ \\
+    are control characters, and an unescaped one can silently cut the post short (24 Nov:
+    'SEBI (Securities…' was published as just 'SEBI'). Escape them all. '#' stays as-is when it
+    starts a hashtag (#IPOInsights) so hashtags still work; a lone '#' is escaped."""
+    out = []
+    t = str(text or "")
+    for i, ch in enumerate(t):
+        if ch in _RESERVED:
+            out.append("\\" + ch)
+        elif ch == "#" and not (i + 1 < len(t) and (t[i + 1].isalnum())):
+            out.append("\\#")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def post_text(text):
     urn = config.get("LINKEDIN_PERSON_URN")
     body = {
         "author": urn,
-        "commentary": text,
+        "commentary": little_text(text),
         "visibility": "PUBLIC",
         "distribution": {"feedDistribution": "MAIN_FEED",
                          "targetEntities": [], "thirdPartyDistributionChannels": []},
@@ -80,7 +100,7 @@ def post_images(text, image_paths):
         content = {"multiImage": {"images": [{"id": a} for a in assets]}}
         
     body = {
-        "author": urn, "commentary": text, "visibility": "PUBLIC",
+        "author": urn, "commentary": little_text(text), "visibility": "PUBLIC",
         "distribution": {"feedDistribution": "MAIN_FEED",
                          "targetEntities": [], "thirdPartyDistributionChannels": []},
         "content": content,
@@ -123,7 +143,7 @@ def post_document(text, pdf_path, title="Carousel"):
     urn = config.get("LINKEDIN_PERSON_URN")
     doc = upload_document(pdf_path)
     body = {
-        "author": urn, "commentary": text, "visibility": "PUBLIC",
+        "author": urn, "commentary": little_text(text), "visibility": "PUBLIC",
         "distribution": {"feedDistribution": "MAIN_FEED",
                          "targetEntities": [], "thirdPartyDistributionChannels": []},
         "content": {"media": {"id": doc, "title": title}},
@@ -157,3 +177,14 @@ def post_comment(post_urn, text, tries=4):
         if r.status_code in (400, 401, 403):     # won't fix itself by waiting
             break
     raise RuntimeError(f"comment failed: {last}")
+
+
+def update_commentary(post_urn, text):
+    """Fix the text of an already-published post in place (keeps likes/impressions)."""
+    from urllib.parse import quote
+    enc = quote(post_urn, safe="")
+    body = {"patch": {"$set": {"commentary": little_text(text)}}}
+    h = dict(_headers(), **{"X-RestLi-Method": "PARTIAL_UPDATE"})
+    r = requests.post(f"https://api.linkedin.com/rest/posts/{enc}", headers=h, json=body)
+    r.raise_for_status()
+    return r.status_code

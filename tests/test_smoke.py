@@ -121,3 +121,13 @@ def test_context_clear_post_untouched():
     deck = {"format": "text", "caption": cap}
     out = ctx.ensure(deck, _ev_brief())
     assert out["caption"] == cap and out["context"]["checked"] == "clear"
+
+
+def test_little_text_escapes_reserved_chars():
+    # 24 Nov: an unescaped '(' made LinkedIn publish only 'SEBI'
+    from src.linkedin_client import little_text
+    out = little_text("SEBI (Securities) *now* @x [y] a_b #IPOInsights # x")
+    assert out.startswith("SEBI \\(Securities\\)")
+    for esc in ("\\*now\\*", "\\@x", "\\[y\\]", "a\\_b"):
+        assert esc in out
+    assert "#IPOInsights" in out and "\\# x" in out
