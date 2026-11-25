@@ -23,6 +23,9 @@ def problems(deck):
         sl = [s for s in deck.get("slides") or [] if isinstance(s, dict)]
         if not MIN_SLIDES <= len(sl) <= MAX_SLIDES:
             p.append(f"carousel has {len(sl)} slides")
+    elif fmt == "tweet-card":
+        if not (isinstance(deck.get("card"), dict) and str(deck["card"].get("text") or "").strip()):
+            p.append("tweet-card without text")
     elif fmt == "stat-card":
         if not (isinstance(deck.get("card"), dict) and deck["card"].get("big_stat")):
             p.append("stat-card without a number")
@@ -87,6 +90,9 @@ def autofix(deck, fallback_caption=""):
     if deck.get("format") == "chart" and problems(deck):
         notes.append("chart had no data -> sent as text post")
         deck["format"] = "text"; deck.pop("chart", None)
-    if deck.get("format") not in ("text", "carousel", "stat-card", "chart"):
+    if deck.get("format") == "tweet-card" and problems(deck):
+        notes.append("tweet card had no text -> sent as text post")
+        deck["format"] = "text"; deck.pop("card", None)
+    if deck.get("format") not in ("text", "carousel", "stat-card", "chart", "tweet-card"):
         deck["format"] = "text"
     return deck

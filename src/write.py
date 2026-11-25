@@ -53,19 +53,22 @@ STORY_INTENT_GUIDE = """CHOOSE THE DATA VIEW FROM THE STORY (set 'story_intent';
 Pick the view that makes the claim in the headline obvious in 2 seconds. If the facts don't
 fit any view (fewer than 3 data points), use a stat or plain text instead of a chart."""
 
-CAPTION_SHAPE = """CAPTION SHAPE (use exactly this structure, with blank lines between blocks):
-Line 1: the hook, max 12 words, must fit in the first 140 characters (the mobile 'see more' cut).
-  It must create tension or surprise. Never open with 'In today's...' or a question you answer at once.
-Line 2: the spark, ONE line at most: what everyone is talking about / saying.
-Line 3: the turn into Tanya's dig, e.g. 'But here's what's underneath.' or 'I went through the numbers.'
-Then 3 to 5 layers of the teardown, each on its own line starting with '→ ', each max 18 words.
-  Go deeper with each line (surface -> how it really works -> the money -> what it means),
-  with a number + its reference point where possible. These are HER findings, not news recap.
-Then one line: 'My read:' + the sharp conclusion that most coverage misses.
-Then one line: a SPECIFIC question that names the topic and invites experience
-  ('Which Indian bank do you think copies this first?'), never 'Thoughts?' or 'Agree?'.
-Then 0-2 niche hashtags. No links in the caption.
-Use **double asterisks** around at most 2 short phrases you want bold."""
+CAPTION_SHAPE = """CAPTION SHAPE (500-900 characters, ONE idea, written the way Tanya would say it out loud;
+from a teardown of 97 posts by top Indian creators, Nov 2026):
+Line 1: the whole claim in ONE sentence (max 14 words) that names the subject. When the story
+  has one, ANCHOR it on a name people already know (a famous founder, company, brand, film,
+  cricketer, an Indian story everyone remembers), then twist it toward the reader.
+Line 2: the context line: who did what, to whom, where, in plain words.
+Then 3-6 short plain sentences, each on its own line: the 'because' chain (how it really works,
+  who pays, what it means for the READER's own money, job or business). Talk, don't list.
+  NO arrow or bullet lines ('→', '•', '-'), NO labels such as 'My read:', 'My take:',
+  'In simple words:', 'Takeaway:', 'Bottom line:'.
+Last line: EITHER a strong landing line that takes a clear stance, OR a real question people
+  answer from their own life ('What did your distributor tell you when you started your SIP?').
+  NEVER a quiz or prediction question ('Which company will…?', 'Which Indian startup should…?'),
+  never 'Thoughts?' or 'Agree?'.
+At most ONE hashtag, at the very end (none is fine). No links in the caption.
+Use **double asterisks** around at most 1 short phrase you want bold."""
 
 
 # ---------------------------------------------------------
@@ -111,54 +114,64 @@ last. cta: 'Save this for your next ___' + a specific question.""",
 3-5. one content slide per layer underneath, each going deeper:
      how it really works -> who pays and who earns -> what has to stay true for it to work.
      Use a 'stat' with a 'compare' wherever a real number proves the layer.
-6. content 'My read': Tanya's conclusion that most coverage misses (2-3 bullets).
-7. cta: 'What should I tear down next?' style question + 'Save this'.""",
+6. content 'What most coverage misses': Tanya's conclusion (2-3 bullets).
+7. cta: a landing line that takes a stance + 'Save this'.""",
     },
     "witty-trend": {
-        "medium": "stat-card",
+        "medium": "tweet-card",
         "goal": "comments + reach (people tag friends and answer the question)",
         "use_when": "a fun, trending moment (film, cricket, viral app, festival sale, meme) hides a business lesson",
         "structure": """PLAYBOOK = WITTY TREND (one image + short caption):
-Hook: a playful, catchy line about the trend (wordplay welcome, never silly or mean).
-2-3 short lines: the surprising business mechanics behind the fun.
-One line: 'My read:' the lesson, said with a smile.
-End with an EASY, fun question anyone can answer in one line ('Which one would you pick?',
-'Be honest: how many times did you…?'). Professional humour only, no memes, no slang overload.""",
+Hook: a playful, catchy line that names the trend (wordplay welcome, never silly or mean).
+2-3 short spoken lines: the surprising business mechanics behind the fun.
+One line: the lesson, said with a smile (no 'My read:' label).
+End with an EASY question people answer from their own life ('Be honest: how many times
+did you…?'). Professional humour only, no memes, no slang overload.""",
     },
     "lateral-take": {
-        "medium": "stat-card",
+        "medium": "text",
         "goal": "comments + reposts (fresh, surprising link)",
         "use_when": "a trending keyword or non-business story hides a business or money lesson",
         "structure": """PLAYBOOK = LATERAL TAKE (text only):
-Hook: the unexpected link ('Everyone's watching X. I was looking at the money behind it.').
+Hook: the unexpected link, naming the famous thing ('Everyone's watching X. The money is in Y.').
 One line: what the trend is (the spark, keep it short).
-3-4 '→' lines: the business mechanics underneath, each with a real fact where possible.
-One line: the pattern it reveals, and where else the same pattern shows up.
-'My read:' + conclusion, then a specific question.""",
+3-4 short spoken lines: the business mechanics underneath, each with a real fact where possible.
+One line: the pattern it reveals for the reader. End on a stance or a real-life question.""",
     },
     "contrarian-take": {
-        "medium": "stat-card",
+        "medium": "text",
         "goal": "comments + debate",
         "use_when": "there is a popular belief that the data or logic contradicts",
         "structure": """PLAYBOOK = CONTRARIAN TAKE (text only):
 Hook: state the popular belief, then flip it ('Everyone says X. The numbers say Y.').
-Context line: the news that sparked it, ONE short line, then turn to your own read.
-3-4 '→' receipts: each one real fact/number with its reference point.
+Context line: the news that sparked it, ONE short line.
+3-4 short spoken lines with the receipts: each one real fact with its reference point.
 One line naming who loses and who wins if you're right.
-Close with a specific question that invites people to disagree with evidence.""",
+End on the stance itself, or a question people answer from their own experience.""",
+    },
+    "one-liner": {
+        "medium": "tweet-card",
+        "goal": "reach + reposts (one sharp line people screenshot and share)",
+        "use_when": "one sharp observation, comparison or pattern can be said in under 45 words",
+        "structure": """PLAYBOOK = ONE-LINER (a tweet-style card + a very short caption):
+card.text: the whole post in 2-4 short lines, under 45 words, plain spoken English, the
+famous anchor first and the twist last (e.g. 'Tokyo to Kyoto: 2 hours by bullet train.
+Mumbai to Pune: as long as by car. High-speed rail would change how India travels.').
+Caption: 1-3 short lines: the context line (who/what/where) and one line of why it matters.
+No hashtags needed.""",
     },
     "one-chart": {
         "medium": "chart",
         "goal": "dwell time + shares",
         "use_when": "one comparison or trend tells the whole story at a glance",
         "structure": """PLAYBOOK = ONE CHART (single image):
-The chart title IS the insight. Caption: hook, then '3 things this chart tells us:'
-as three '→' lines (what happened, why, what's next), then takeaway + specific question.""",
+The chart title IS the insight. Caption: hook, context line, then 2-3 short spoken lines
+(what happened, why, what it means for the reader), then a landing line with a stance.""",
     },
 }
 
 DEFAULT_PLAYBOOK = {"carousel": "teardown", "text": "lateral-take", "stat-card": "lateral-take",
-                    "chart": "one-chart"}
+                    "chart": "one-chart", "tweet-card": "one-liner"}
 
 
 def playbook_menu():
@@ -188,6 +201,15 @@ def get_format_instructions(fmt):
         "text": f"""Format = TEXT-ONLY. The caption IS the entire post — no attachment.
 Return JSON in the 'post' object: {{"format":"text","caption":"<{cap_spec}>"}}
 {common}""",
+
+        "tweet-card": f"""Format = TWEET-CARD (a short caption + ONE square image that looks like a bold tweet).
+The card carries the idea; the caption only adds the context line and why it matters.
+Return JSON in the 'post' object: {{"format":"tweet-card","mode":"A or B",
+"caption":"1-3 short lines, max 300 characters",
+"card":{{"topic":"what this is about, 2-5 plain words","text":"2-4 short lines, max 45 words, use \\n between lines"}}}}
+{FACT_RULES}
+
+{TEXT_RULES}""",
 
         "stat-card": f"""Format = STAT-CARD (caption + ONE portrait 1080x1350 image that stops the scroll).
 Pick the single most arresting REAL public stat from the angle, and pair it with a
@@ -419,6 +441,78 @@ Return JSON: {{"hooks":[{{"text":"...","pattern":"..."}}],"best":0,"why":"one li
     return deck
 
 
+LABELS = re.compile(r"^\s*(?:\*\*)?(my read|my take|in simple words|takeaway|bottom line|the takeaway|"
+                    r"tl;dr|here's the thing)\s*:\s*(?:\*\*)?\s*", re.I)
+QUIZ_END = re.compile(r"^\s*(which|who|what)\b[^?]*\b(will|would|should|could)\b[^?]*\?\s*$", re.I)
+
+
+def tidy_caption(deck):
+    """Code-only clean-up so every caption talks like a person (Nov 2026 creator teardown):
+    no arrow/bullet lines, no 'My read:'-style labels, at most one hashtag. Never fails."""
+    cap = str(deck.get("caption") or "")
+    if not cap:
+        return deck
+    out, tags = [], []
+    for line in cap.split("\n"):
+        t = re.sub(r"^\s*(?:→|->|•|▪|◦|-\s)\s*", "", line)
+        t = LABELS.sub("", t)
+        if t[:1].islower() and t != line.strip():
+            t = t[:1].upper() + t[1:]
+        words = t.split()
+        if words and all(w.startswith("#") for w in words):      # a hashtag-only line
+            tags += words
+            continue
+        out.append(t.rstrip())
+    while out and not out[-1].strip():
+        out.pop()
+    if tags:
+        out += ["", tags[0]]                                      # keep only the first hashtag
+    deck["caption"] = "\n".join(out)
+    return deck
+
+
+def style_issues(deck):
+    """What still breaks the house style after tidy_caption (drives the tighten pass)."""
+    cap = str(deck.get("caption") or "")
+    lines = [l for l in cap.split("\n") if l.strip() and not l.strip().startswith("#")]
+    found = []
+    limit = 350 if deck.get("format") == "tweet-card" else 950
+    if len(cap) > limit:
+        found.append(f"caption is {len(cap)} characters (aim for under {limit - 50})")
+    if lines and QUIZ_END.match(lines[-1]):
+        found.append("ends with a quiz/prediction question")
+    return found
+
+
+def _tighten(deck, angle):
+    """One AI pass, only when needed: shorten to one spoken idea and fix a quiz ending.
+    Numbers are re-checked afterwards by the number guard."""
+    found = style_issues(deck)
+    if not found:
+        return deck
+    fmt = deck.get("format")
+    limit = 300 if fmt == "tweet-card" else 850
+    user = f"""Rewrite this LinkedIn caption. Problems: {'; '.join(found)}.
+Rules: max {limit} characters. ONE idea. Keep line 1 (the hook) and line 2 (the context line:
+who did what, where) unless they break a rule. Plain spoken sentences, each on its own line;
+no arrows, bullets or labels like 'My read:'. Keep only facts and numbers already in it.
+Last line: a clear stance, or a real question people answer from their own life
+(e.g. 'What did your distributor tell you?'), NEVER 'Which company will…?'-style quizzes.
+At most one hashtag at the end.
+Return JSON: {{"caption":"..."}}
+
+CAPTION:
+{deck.get('caption','')}"""
+    try:
+        new = chat_json(system_write(), user, temperature=0.4, role="strict", effort="low").get("caption")
+    except Exception as ex:
+        print(f"  WARN tighten pass failed: {ex}")
+        return deck
+    if isinstance(new, str) and 80 < len(new) < len(deck["caption"]) + 100:
+        deck["caption"] = new
+    return tidy_caption(deck)
+
+
 def _repair_unverified_numbers(deck, angle, fmt):
     """Hard guard against made-up numbers: if the draft uses numbers that are not in the
     verified fact sheet, ask the model to rewrite those parts without them. One repair pass;
@@ -469,6 +563,7 @@ Data hook: {angle.get('data_hook','?')}
 Why now (the spark, NOT the content): {angle.get('why_now','?')}
 Everyone says (the obvious take to move past): {angle.get('everyone_says','?')}
 My read (Tanya's deeper layer, the heart of the post): {angle.get('my_read','?')}
+Anchor (the famous name/story to open on, if any): {angle.get('anchor','') or '-'}
 """
 
     # CACHE BUSTER: Force the model to treat this as a brand new request
@@ -557,8 +652,13 @@ EXPECTED JSON SCHEMA:
                        lambda d: normalize(simplify(d, angle, chat_json=chat_json, system=system_write())), deck)
         deck["format"] = fmt
         deck = guarded("hook", _best_hook, deck, angle, brief)
+        deck = guarded("house style", tidy_caption, deck)
+        deck = guarded("tighten", _tighten, deck, angle)
     deck = guarded("number check", _repair_unverified_numbers, deck, angle, fmt)
     deck = guarded("context", ctx.ensure, deck, brief, chat_json)          # last word: subject must be clear
+    deck = guarded("house style", tidy_caption, deck)
+    for issue in style_issues(deck):
+        deck.setdefault("_quality_notes", []).append("Style: " + issue)
     deck = autofix(deck, fallback_caption=str(deck.get("caption") or ""))
     fmt = deck["format"]
     if isinstance(deck.get("caption"), str):
@@ -585,7 +685,9 @@ def validate(deck):
     if fmt == "text":
         return True
     assert deck.get("mode") in ("A", "B"), "visual format needs mode A or B"
-    if fmt == "stat-card":
+    if fmt == "tweet-card":
+        assert str((deck.get("card") or {}).get("text") or "").strip(), "tweet-card missing text"
+    elif fmt == "stat-card":
         assert deck["card"].get("big_stat"), "stat-card missing big_stat"
     elif fmt == "chart":
         c = deck["chart"]

@@ -2,21 +2,21 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 DEFAULTS = {
-    "caption_min_chars": "800", "caption_max_chars": "1300", "hook_word_limit": "12",
+    "caption_min_chars": "500", "caption_max_chars": "900", "hook_word_limit": "12",
     "carousel_slides_min": "6", "carousel_slides_max": "8",
     "bullets_min": "2", "bullets_max": "3",
-    "closer_style": "gut-punch closer + soft CTA",
-    "cta_example": "Save this if you're tracking X",
+    "closer_style": "a landing line that takes a clear stance, or a real question people answer from their own life (never a quiz)",
+    "cta_example": "What did your distributor tell you when you started your SIP?",
     "emoji_usage": "sparse — 0 to 2 per post, never in headlines",
     "text_density": "minimal — key points on separate lines, no paragraphs over 2 lines",
-    "stat_min_per_post": "2",
-    "hashtag_count": "0-2", "hashtag_placement": "end of caption only",
+    "stat_min_per_post": "1",
+    "hashtag_count": "0-1", "hashtag_placement": "end of caption only",
     "chart_placement": "early — key stat/chart by slide 2-3, never last",
     "slide_layout": "balanced — mix stat-forward and text slides",
     "whitespace_density": "airy", "icon_style": "none",
     "fun_factor": "medium — witty, wordplay in hooks/closers welcome; never silly or meme-y",
-    "content_mix": "balanced — lean chart/stat-card for strong data, carousel for "
-                   "multi-part frameworks, text for a sharp single take; vary across posts",
+    "content_mix": "text-first — a sharp text post or one tweet-style card most days; a stat-card or "
+                   "chart only when one number IS the story; a carousel only for the Tuesday teardown",
 }
 _cache = {}
 
@@ -39,7 +39,7 @@ def load(force=False):
 def caption_spec():
     s = load()
     return (f"LinkedIn caption {s['caption_min_chars']}-{s['caption_max_chars']} chars. "
-            f"Hook in first {s['hook_word_limit']} words. Lead with a real public number. "
+            f"Hook in first {s['hook_word_limit']} words: one whole claim naming the subject. "
             f"{s['closer_style']} (e.g. '{s['cta_example']}'). "
             f"Public data only, no work-log narratives.")
 

@@ -450,6 +450,36 @@ def render_stat_card(card, mode="A", outpath="data/output/stat_card.png"):
     return outpath
 
 
+def render_tweet_card(card, mode="A", outpath="data/output/tweet_card.png"):
+    """Square 1080x1080 'bold tweet' card: name line, then 2-4 big plain lines.
+    The format top Indian creators win with (Aviral Bhatnagar, Harsh Goenka, Nov 2026 teardown).
+    card fields: topic (small label), text (lines separated by \\n)"""
+    os.makedirs(os.path.dirname(outpath) or ".", exist_ok=True)
+    c = get_modes()[mode]
+    W = H = 10.8
+    fig = plt.figure(figsize=(W, H), dpi=100)
+    fig.patch.set_facecolor(c["bg"])
+    x0 = 0.09
+    name = get_signature().lstrip("—- ").strip() or "Tanya Gupta"
+    initials = "".join(w[0] for w in name.split()[:2]).upper()
+    fig.add_artist(plt.Circle((x0 + 0.045, 0.885), 0.045, color=c["accent"], transform=fig.transFigure))
+    fig.text(x0 + 0.045, 0.885, initials, color=c["bg"], fontsize=30, fontfamily=HEAD,
+             fontweight="bold", ha="center", va="center")
+    fig.text(x0 + 0.115, 0.900, name, color=c["text"], fontsize=30, fontfamily=HEAD,
+             fontweight="bold", va="center")
+    if card.get("topic"):
+        fig.text(x0 + 0.115, 0.860, str(card["topic"]).upper()[:48], color=c["accent"],
+                 fontsize=18, fontfamily=BODY, fontweight="bold", va="center")
+    paras = [l.strip() for l in str(card.get("text", "")).replace("\\n", "\n").split("\n") if l.strip()]
+    words = sum(len(p.split()) for p in paras)
+    size, width = (44, 26) if words <= 30 else (38, 30) if words <= 45 else (32, 36)
+    body = "\n\n".join(_wrap(p, width) for p in paras)
+    fig.text(x0, 0.78, body, color=c["text"], fontsize=size, fontfamily=BODY,
+             va="top", linespacing=1.25)
+    fig.savefig(outpath, facecolor=c["bg"]); plt.close(fig)
+    return outpath
+
+
 # Dispatcher: hand it any write.py deck, get back image path(s)
 def render_visual(deck, outdir="data/output"):
     fmt, mode = deck.get("format"), deck.get("mode", "A")
@@ -457,6 +487,8 @@ def render_visual(deck, outdir="data/output"):
         return [render_chart(deck["chart"], mode, f"{outdir}/chart.png", size="square")]
     if fmt == "stat-card":
         return [render_stat_card(deck["card"], mode, f"{outdir}/stat_card.png")]
+    if fmt == "tweet-card":
+        return [render_tweet_card(deck["card"], mode, f"{outdir}/tweet_card.png")]
     if fmt == "carousel":
         from src.render import render
         return render(deck, outdir)

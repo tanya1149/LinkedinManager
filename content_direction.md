@@ -2,9 +2,20 @@
 
 This file steers the LinkedIn Manager. The code reads the sections "FOR ANGLES" and "FOR WRITING" and puts them into the AI prompts, so you can edit this file to change the direction without touching code. The "Evidence" section is for you only.
 
-Last updated: 20 November 2026.
+Last updated: 25 November 2026.
 
-## Evidence: what the top performers do
+## Evidence: top Indian voices in Tanya's space (read 25 Nov 2026)
+
+97 recent posts by Akshat Shrivastava, Sarthak Ahuja, Nithin Kamath, Aviral Bhatnagar, Anoushka Jena and Harsh Goenka; each creator's top 3 compared with their own median. Full write-up: "What the top voices' winning posts have in common" (Claude doc).
+
+1. **One whole idea in line 1, naming the subject.** Teasers that hide the subject were the worst posts (Sarthak's "this one country…", 133 reactions vs a 353 median).
+2. **A famous anchor, then a twist about the reader.** Jensen Huang, Byju's, Jio's listing, Robert Pattinson, Anand Mahindra, a tea stall.
+3. **The reader's life or money is the subject.** Market data on its own sat at the bottom of every feed.
+4. **Short and spoken.** Nithin's winners: 111-424 characters; Aviral's: 40-word cards. No arrow bullets, no "My read:" labels.
+5. **Plain visuals or none.** Text-only posts or one bold tweet-style/quote card; no charts or carousels among the winners seen.
+6. **A stance or a real ask gets comments, not a quiz.** "Kindly advise how should I respond" got 277 comments.
+
+## Evidence: what the top performers do (global, Nov 2026)
 
 LinkedIn blocks direct scraping of posts, so this teardown uses published third-party audits of real posts with engagement numbers. The creators covered are Chamath Palihapitiya (96 posts audited), Kyle Poyar (13 posts), Ruben Hassid (75 posts), and the top posts of Steven Bartlett, Tim Denning, Eric Partaker, Alex Hormozi and Alex Xu from a 60-day cohort of accounts with 50,000+ followers. Format benchmarks come from Socialinsider, Buffer and Richard van der Blom's Algorithm Insights.
 
@@ -66,6 +77,14 @@ Never propose these:
 
 ## FOR WRITING
 
+- SHORT AND SPOKEN (top Indian voices, Nov 2026). 500-900 characters, one idea. Write the
+  way Tanya would say it out loud: plain sentences on their own lines. No arrow or bullet
+  lines, no labels ('My read:', 'In simple words:', 'Takeaway:'), at most one hashtag.
+- ANCHOR, THEN TWIST. Open on a name or story people already know (a founder, brand,
+  film, cricketer, an Indian story everyone remembers), then turn it to the reader's money,
+  job or business. Never force a famous name onto a story it isn't part of.
+- END ON A STANCE OR A REAL ASK. A strong last line, or a question people answer from their
+  own life ('What did your distributor tell you?'). Never a quiz ('Which company will…?').
 - CONTEXT FIRST, THEN CLEVER. Line 1 may be catchy but must name the subject (EV chargers,
   Apple). Line 2 says plainly who did what, to whom, where (e.g. 'Indian app makers have sued
   Apple in the Bombay High Court over its tap-to-share rule'). The picture carries the topic
@@ -82,15 +101,15 @@ Never propose these:
 
 - The news gets ONE line at most, as the starting point ("Everyone's talking about X."). Never more than 20% of the post.
 - Then show the dig: "But here's what's underneath." / "I went through the numbers." / "Let's open this up." The reader should see HOW she thinks, layer by layer: the surface, how it really works, the money, what it means.
-- Use "I" and "my read" for her analysis and opinions. Only describe research she really did: reading public reports, filings, prices or the articles in the fact sheet. Never invent interviews, private conversations, job experiences or insider details.
+- Use "I" for her analysis and opinions (never as a "My read:" label). Only describe research she really did: reading public reports, filings, prices or the articles in the fact sheet. Never invent interviews, private conversations, job experiences or insider details.
 - Put "what everyone says" next to "what I found" at least once, so followers can see this is different from the usual coverage.
-- End with her conclusion and a question, not with a news update.
+- End with her conclusion as a stance, or a real question; not with a news update.
 
 **The mom test comes first.** The niche stays sharp, but the language must be simple. A smart adult who has never worked in business should understand every line in one read and be able to explain it to a friend.
 
 - Use everyday words. Replace jargon, or explain it once in brackets with an everyday Indian comparison (kirana shop, EMI, salary, rent, gold, a family business).
 - Spell out every short form the first time (MDR, NBFC, GMV, IPO).
-- Right after the hook, add one line that starts "In simple words:" and tells the whole story in one plain sentence.
+- Right after the hook, line 2 tells the whole story in one plain sentence (no "In simple words:" label).
 - One idea per sentence, ideally under 15 words.
 - Make big numbers feel real in words ("about a quarter of what Intuit paid"), without adding new numbers.
 - Simple is not dumb: keep the sharp opinion and the "because".
@@ -102,5 +121,5 @@ Never propose these:
 - Every number carries its reference point (vs last year, vs a competitor, vs India's average).
 - Name sources inside the text for the big numbers ("per RBI data", "NPCI's October numbers").
 - Take a clear position in the takeaway line. Hedge only where the data is uncertain, and say so plainly.
-- End with a question that names the topic and invites experience, or with a clean landing line. Never "Thoughts?" or "Agree?".
+- End with a clean landing line that takes a stance, or a question people answer from experience. Never a quiz, "Thoughts?" or "Agree?".
 - Mobile layout: one idea per line, no paragraph longer than two lines.

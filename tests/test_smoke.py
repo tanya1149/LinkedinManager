@@ -145,3 +145,50 @@ def test_first_comment_skips_off_topic_facts():
     out = build_first_comment(deck, research)
     assert "Snapdeal" not in out and "Wikipedia" not in out
     assert "Economic Times" in out
+
+
+# ---- house style from the Nov 2026 teardown of top Indian creators ----
+def test_tidy_caption_removes_arrows_labels_and_extra_hashtags():
+    from src.write import tidy_caption
+    cap = ("The cheap index fund story is wrong.\nIn simple words: most new money went to costly funds.\n"
+           "→ 51 active funds collected ₹14,200 crore.\n→ Distributors earn more on them.\n"
+           "My take: follow the commission.\n#MutualFunds #SIP")
+    out = tidy_caption({"caption": cap})["caption"]
+    assert "→" not in out and "In simple words" not in out and "My take" not in out
+    assert "Most new money went to costly funds." in out and "Follow the commission." in out
+    assert out.endswith("#MutualFunds") and "#SIP" not in out
+
+
+def test_style_issues_flags_quiz_and_length():
+    from src.write import style_issues
+    long_cap = "A line.\n" * 150 + "Which Indian startup will copy this first?"
+    found = style_issues({"format": "text", "caption": long_cap})
+    assert any("quiz" in f for f in found) and any("characters" in f for f in found)
+    assert style_issues({"format": "text", "caption": "Short claim.\nWhat did your distributor tell you?"}) == []
+
+
+def test_tweet_card_shape_and_fallback():
+    from src.guard import problems, autofix
+    ok = {"format": "tweet-card", "caption": "x", "card": {"text": "Line one\nLine two"}}
+    assert problems(ok) == []
+    bad = autofix({"format": "tweet-card", "caption": "x", "card": {}})
+    assert bad["format"] == "text"
+
+
+def test_new_playbooks_resolve():
+    from src.write import resolve_playbook
+    assert resolve_playbook({"playbook": "one-liner"}) == ("one-liner", "tweet-card")
+    assert resolve_playbook({"playbook": "contrarian-take"}) == ("contrarian-take", "text")
+    from src.schedule import DAY_PLAN
+    carousel_days = [d for d, p in DAY_PLAN.items() if "teardown" in p["playbooks"]]
+    assert carousel_days == [1]                     # carousels only on Tuesday
+
+
+def test_first_comment_ignores_single_topic_words():
+    from src.jobs.job2_draft import build_first_comment
+    deck = {"caption": "Active funds drew most new money.\nMore.",
+            "context": {"topic": "Mutual fund flows", "keywords": ["active funds", "NFO"]}}
+    research = {"facts": [
+        {"claim": "Platinum International Fund rose 59% in the 2000-2003 tech bust", "value": "59%",
+         "status": "verified", "surprise": 5, "sources": [{"publisher": "Wikipedia", "url": "https://w/k"}]}]}
+    assert "Platinum" not in build_first_comment(deck, research)

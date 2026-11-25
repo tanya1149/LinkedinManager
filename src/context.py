@@ -87,9 +87,9 @@ Return JSON:
 
 def _visual_text(deck):
     fmt = deck.get("format")
-    if fmt == "stat-card":
+    if fmt in ("stat-card", "tweet-card"):
         c = deck.get("card") or {}
-        return " ".join(str(c.get(k, "")) for k in ("topic", "headline", "label", "context"))
+        return " ".join(str(c.get(k, "")) for k in ("topic", "headline", "label", "context", "text"))
     if fmt == "carousel":
         cover = next((s for s in deck.get("slides") or [] if isinstance(s, dict) and s.get("type") == "cover"), {})
         return " ".join(str(cover.get(k, "")) for k in ("kicker", "title", "subtitle"))
@@ -161,7 +161,7 @@ def _label_visual(deck, b):
     topic, fmt = b.get("topic", ""), deck.get("format")
     if not topic:
         return
-    if fmt == "stat-card":
+    if fmt in ("stat-card", "tweet-card"):
         deck.setdefault("card", {}).setdefault("topic", topic)
         if not deck["card"].get("topic"):
             deck["card"]["topic"] = topic
@@ -190,10 +190,10 @@ def ensure(deck, b, chat_json=None):
     topic = b.get("topic", "")
     fmt = deck.get("format")
     if any(i.startswith("the visual") for i in found) and topic:
-        if fmt == "stat-card":
+        if fmt in ("stat-card", "tweet-card"):
             card = deck.setdefault("card", {})
             card["topic"] = topic
-            if not _has(card.get("context", ""), b["keywords"]) and b.get("context_line"):
+            if fmt == "stat-card" and not _has(card.get("context", ""), b["keywords"]) and b.get("context_line"):
                 card["context"] = _short(b["context_line"])
         elif fmt == "carousel":
             for s in deck.get("slides") or []:

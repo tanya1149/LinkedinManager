@@ -11,7 +11,8 @@ import difflib, time, json as _json
 ARCHETYPES = ["real-reason", "reversal", "follow-the-money", "second-order",
               "buried-number", "india-vs-world", "myth-vs-data", "decision-framework",
               "business-behind-the-buzz", "teardown", "same-pattern-different-place"]
-CRITERIA = ["specific", "arguable", "reader_stakes", "supportable", "fresh", "simple", "not_newsletter"]
+CRITERIA = ["specific", "arguable", "reader_stakes", "supportable", "fresh", "simple", "not_newsletter", "anchored"]
+SOFT = {"anchored"}     # raises the score but never rejects an angle on its own
 MIN_SCORE = 3          # any criterion below this -> angle rejected
 
 
@@ -53,8 +54,13 @@ Output rules:
 - playbook: the ONE that best fits the angle:
 {playbook_menu()}
 - format: the playbook's medium (teardown/data-story/framework -> carousel,
-  lateral-take/contrarian-take -> text, one-chart -> chart), or stat-card for one striking number.
+  lateral-take/contrarian-take -> text, one-chart -> chart, one-liner/witty-trend -> tweet-card),
+  or stat-card for one striking number. Text-first: carousels only for the Tuesday teardown.
 - reader_stakes: one line on what changes for the reader (job, money, startup, investing).
+- anchor: the famous name, brand, company, film, cricketer or Indian story the post borrows
+  attention from (e.g. 'Jensen Huang', 'Byju's', 'Jio's listing', 'Zomato'). Winning posts by top
+  Indian creators open on a name people already know, then twist it toward the reader. Leave it
+  empty only when the story truly has none; never invent a link to a famous name.
 - search_terms: 2-4 SHORT keywords (1-2 words each) to find news on this angle; the FIRST must be
   the main named entity (e.g. ['Anthropic', 'IPO'], ['Rapido', 'bike taxi']).
 - theme_signature: 6-8 words capturing the CORE CLAIM (used for dedup).
@@ -106,8 +112,9 @@ Return JSON with EXACTLY {n} distinct angles:
 "data_hook":"the specific public number/fact the angle rests on (with source)",
 "reader_stakes":"what changes for the reader","search_terms":["entity","keyword"],
 "everyone_says":"the obvious take in the coverage","my_read":"the deeper layer Tanya pulls out",
-"playbook":"teardown|lateral-take|data-story|framework|contrarian-take|one-chart",
-"format":"text|stat-card|chart|carousel","source_type":"backlog|trend"}}]}}"""
+"anchor":"the famous name or story it opens on, or ''",
+"playbook":"teardown|lateral-take|data-story|framework|contrarian-take|one-chart|one-liner|witty-trend",
+"format":"text|stat-card|chart|carousel|tweet-card","source_type":"backlog|trend"}}]}}"""
 
 
 def critique(angles, avoid=None):
@@ -117,11 +124,12 @@ def critique(angles, avoid=None):
         return []
     listing = "\n".join(f"{i}. {a.get('headline')} | everyone says: {a.get('everyone_says','')} | "
                         f"my read: {a.get('my_read','')} | stakes: {a.get('reader_stakes','')} | "
-                        f"data: {a.get('data_hook','')} | why_now: {a.get('why_now','')}"
+                        f"data: {a.get('data_hook','')} | why_now: {a.get('why_now','')} | "
+                        f"anchor: {a.get('anchor','')}"
                         for i, a in enumerate(angles))
     user = f"""You are a harsh editor of a top LinkedIn business newsletter. Score each angle
-1-5 on: specific, arguable, reader_stakes, supportable, fresh, simple, not_newsletter
-(definitions below; 'simple' = someone who has never worked in business understands the headline
+1-5 on: specific, arguable, reader_stakes, supportable, fresh, simple, not_newsletter, anchored
+('anchored' = it opens on a famous name or story people already know, and the link is real; 'simple' = someone who has never worked in business understands the headline
 at once; 'not_newsletter' = this take would NOT appear in a business newsletter or news summary,
 and 'my read' is clearly deeper than 'everyone says').
 Be strict: a news summary scores 1 on 'fresh'; 'X is the future' scores 1 on 'arguable'.
@@ -133,7 +141,7 @@ ANGLES:
 {listing}
 
 Return JSON: {{"reviews":[{{"i":0,"specific":1,"arguable":1,"reader_stakes":1,
-"supportable":1,"fresh":1,"simple":1,"not_newsletter":1,"sharper_headline":"...","weakness":"one line"}}]}}
+"supportable":1,"fresh":1,"simple":1,"not_newsletter":1,"anchored":1,"sharper_headline":"...","weakness":"one line"}}]}}
 The sharper_headline must use everyday words (no jargon or unexplained short forms)."""
     try:
         # the critic is a different provider from the one that pitched, when possible
@@ -167,7 +175,7 @@ def _guard_pass(a, recent_themes, last_genre):
     if not a.get("why_now", "").strip():
         return False, "no-why-now"
     sc = a.get("scores")
-    if sc and min(sc.values()) < MIN_SCORE:
+    if sc and min(v for k, v in sc.items() if k not in SOFT) < MIN_SCORE:
         weakest = min(sc, key=sc.get)
         return False, f"too-weak:{weakest}={sc[weakest]}"
     return True, "ok"

@@ -200,17 +200,17 @@ Rules:
 - Keep at most TWO bracket explanations in the whole post, only for the one or two terms the
   story is really about, written as an everyday Indian comparison (kirana shop, EMI, salary,
   rent, gold, a family business): 'IPO (when a company first sells its shares to the public)'.
-- The 'In simple words:' line must be a complete, natural sentence a parent would say.
+- Line 2 (the context line) must be a complete, natural sentence a parent would say.
 - Spell out short forms the first time: 'MDR (the fee a shop pays on each digital payment)'.
 - One idea per sentence. Max 15 words per sentence.
-- Right after the hook, add one line starting 'In simple words:' that says the whole story
-  in one plain sentence.
+- Right after the hook, line 2 tells the whole story in one plain sentence (who did what,
+  where). No 'In simple words:' label, no arrows, no 'My read:' label: just talk.
 - Make big numbers feel real with WORDS, not new numbers ('about four times what it sold for').
 - Do NOT add, remove or change any number, date or source. Keep every number exactly as written.
 - Keep the same structure, format, slide count and JSON schema. Slide headers stay short.
 - Keep the takeaway line and the closing question in the caption.
 - It must read as Tanya's own teardown, not a news summary: news in ONE line at most, then her
-  dig and 'My read:'. Only describe research she really did (reading the public sources);
+  dig in plain spoken lines. Only describe research she really did (reading the public sources);
   never invent interviews, conversations or job experiences.
 - In carousels, a slide 'stat.compare' is plain text without a leading 'vs'.
 - A bullet 'detail' is a short supporting fact in plain words, NEVER a source name.

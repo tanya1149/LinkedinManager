@@ -22,7 +22,9 @@ def build_first_comment(deck, research=None):
     # a 'Bonus' about Snapdeal buying Unicommerce, because research had skimmed that article)
     from src.context import _has
     cx = deck.get("context") or {}
-    keys = list(cx.get("keywords") or []) + [w for w in _re.findall(r"[A-Za-z]{4,}", str(cx.get("topic", "")))]
+    # only the specific subject keywords: single topic words like 'funds' let an unrelated
+    # fund manager's fact through on 25 Nov
+    keys = list(cx.get("keywords") or [])
     if not keys:
         keys = [w for w in _re.findall(r"\b[A-Z][A-Za-z]{2,}\b", caption.split("\n")[0])][:4]
     on_topic = lambda f: bool(keys) and _has(f"{f.get('claim','')} {f.get('quote','')}", keys)

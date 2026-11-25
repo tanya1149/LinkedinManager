@@ -18,19 +18,19 @@ IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 # weekday: 0 = Monday. Keep times on :00 or :30 (the clock runs every 30 min).
 DAY_PLAN = {
     0: {"time": "12:30", "label": "Witty Monday",
-        "playbooks": ["witty-trend", "lateral-take"],
-        "brief": "a light, witty, catchy take on something trending; one image; end with a fun question people want to answer"},
+        "playbooks": ["witty-trend", "one-liner"],
+        "brief": "a light, witty take on something trending, anchored on a name everyone knows; a tweet-style card; end with a question people answer from their own life"},
     1: {"time": "10:30", "label": "Teardown Tuesday",
         "playbooks": ["teardown"],
         "brief": "a carousel that opens up one company, deal or product layer by layer (built for saves)"},
     2: {"time": "11:00", "label": "One-picture Wednesday",
-        "playbooks": ["one-chart", "lateral-take"],
-        "brief": "ONE striking picture (a chart or a hook card) that tells the whole story at a glance"},
+        "playbooks": ["one-liner", "one-chart"],
+        "brief": "ONE picture that tells the whole story at a glance: a bold tweet-style card, or a chart only when one comparison IS the story"},
     3: {"time": "16:30", "label": "Debate Thursday",
-        "playbooks": ["contrarian-take", "lateral-take", "data-story"],
+        "playbooks": ["contrarian-take", "lateral-take"],
         "brief": "a clear, arguable position that invites people to disagree in the comments"},
     4: {"time": "10:00", "label": "Fun Friday",
-        "playbooks": ["witty-trend", "framework"],
+        "playbooks": ["witty-trend", "lateral-take"],
         "brief": "fun and relatable: a trending moment (film, cricket, viral app, festival sale) and the business lesson inside it, ending with a question"},
 }
 
