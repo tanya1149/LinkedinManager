@@ -61,6 +61,10 @@ def run(item_id):
         angle = dict(item["angle"])
         if fb:
             angle["extra_direction"] = fb
+        from src import schedule
+        angle, fit_note = schedule.fit(angle)      # today's plan decides the format
+        if fit_note:
+            print(f"  plan: {fit_note}")
                 
         # multi-source research: verified facts the writer is allowed to use
         try:
@@ -90,6 +94,8 @@ def run(item_id):
         deck["first_comment"] = build_first_comment(deck, angle.get("research"))
         deck["fact_summary"] = [f"{f['claim']} ({f['status']}; " + ", ".join(x["publisher"] for x in f["sources"]) + ")"
                                 for f in angle["research"].get("facts", [])[:8]]
+        if fit_note:
+            deck.setdefault("_quality_notes", []).append("Format: " + fit_note)
         if deck.get("_quality_notes"):
             tg_send(f"ℹ️ #{item_id} quality fixes: " + "; ".join(deck["_quality_notes"]))
         try:

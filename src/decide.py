@@ -242,7 +242,8 @@ Return JSON: {{"picks":[{{"i":0,"why_for_you":"...","rotation":"...","priority":
             break
         if a not in ranked:
             ranked.append(a)
-    return ranked[:n]
+    from src import schedule
+    return schedule.order_for_today(ranked[:n])   # the plan is enforced in code, not just asked for
 
 
 def decide(trends=None, recent_themes=None, last_genre=None,

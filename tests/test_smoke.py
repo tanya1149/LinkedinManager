@@ -192,3 +192,26 @@ def test_first_comment_ignores_single_topic_words():
         {"claim": "Platinum International Fund rose 59% in the 2000-2003 tech bust", "value": "59%",
          "status": "verified", "surprise": 5, "sources": [{"publisher": "Wikipedia", "url": "https://w/k"}]}]}
     assert "Platinum" not in build_first_comment(deck, research)
+
+
+# ---- the day's plan is enforced in code (26 Nov: Thursday debate slot got a carousel) ----
+def test_order_for_today_moves_fitting_idea_to_top():
+    import datetime
+    from src import schedule
+    thu = datetime.date(2026, 11, 26)
+    ranked = [{"headline": "Airtel data centres", "playbook": "data-story"},
+              {"headline": "Nvidia credit risk", "playbook": "contrarian-take"}]
+    out = schedule.order_for_today(ranked, day=thu)
+    assert out[0]["headline"] == "Nvidia credit risk"
+    assert "fits today's slot" in out[0]["rotation"] and "different format" in out[1]["rotation"]
+
+
+def test_fit_reshapes_angle_unless_user_chose_format():
+    import datetime
+    from src import schedule
+    thu = datetime.date(2026, 11, 26)
+    a, note = schedule.fit({"headline": "x", "playbook": "data-story", "format": "carousel"}, day=thu)
+    assert a["playbook"] == "contrarian-take" and a["format"] == "text" and note
+    b, note2 = schedule.fit({"headline": "x", "playbook": "data-story", "format": "carousel",
+                             "extra_direction": "make it a carousel please"}, day=thu)
+    assert b["playbook"] == "data-story" and note2 == ""

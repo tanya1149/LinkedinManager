@@ -147,7 +147,9 @@ Hook: state the popular belief, then flip it ('Everyone says X. The numbers say 
 Context line: the news that sparked it, ONE short line.
 3-4 short spoken lines with the receipts: each one real fact with its reference point.
 One line naming who loses and who wins if you're right.
-End on the stance itself, or a question people answer from their own experience.""",
+End on the stance, then ONE line that invites pushback from people who live it
+('If you work in a bank, tell me where I'm wrong.'). Debate comes from a clear position
+people can disagree with, not from a quiz.""",
     },
     "one-liner": {
         "medium": "tweet-card",

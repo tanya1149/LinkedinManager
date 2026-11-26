@@ -61,3 +61,42 @@ def plan_text(day=None):
     p = plan_for(day)
     return (f"TODAY'S SLOT: {p['label']} — publish at {p['time']} IST. Prefer playbooks "
             f"{', '.join(p['playbooks'])}: {p['brief']}.") if p else ""
+
+
+FORMAT_WORDS = ("carousel", "slides", "text only", "text post", "card", "chart", "image", "picture", "pdf")
+
+
+def fit(angle, day=None):
+    """Make an angle match the day's plan (26 Nov: a Thursday 'debate' slot published a
+    data-story carousel because the plan was only a hint in the prompt).
+    Returns (angle, note). The topic is kept; only the playbook and format change.
+    If Tanya asked for a format herself in her feedback, her choice wins."""
+    p = plan_for(day)
+    if not p or angle.get("playbook") in p["playbooks"]:
+        return angle, ""
+    fb = str(angle.get("extra_direction") or "").lower()
+    if any(w in fb for w in FORMAT_WORDS):
+        return angle, ""
+    from src.write import PLAYBOOKS
+    new = p["playbooks"][0]
+    angle = dict(angle, playbook=new, format=PLAYBOOKS[new]["medium"],
+                 original_playbook=angle.get("playbook"))
+    return angle, f"written as a {new} ({PLAYBOOKS[new]['medium']}) to fit {p['label']}"
+
+
+def order_for_today(ranked, day=None):
+    """#1 is auto-published, so it must fit today's plan: move the best fitting idea to the
+    top, or reshape #1 if none fits. Also writes a true 'rotation' line for Gate 1."""
+    p = plan_for(day)
+    if not p or not ranked:
+        return ranked
+    idx = next((i for i, a in enumerate(ranked) if a.get("playbook") in p["playbooks"]), None)
+    if idx is None:
+        ranked[0], _ = fit(ranked[0], day)
+    elif idx > 0:
+        ranked.insert(0, ranked.pop(idx))
+    for a in ranked:
+        a["rotation"] = (f"fits today's slot: {p['label']}, {p['time']} IST"
+                         if a.get("playbook") in p["playbooks"] else
+                         f"different format; if picked it is written as a {p['playbooks'][0]} for {p['label']}")
+    return ranked
