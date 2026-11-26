@@ -8,3 +8,4 @@ _backup_*/
 Claude/
 Claude outputs/
 .DS_Store
+data/voices/

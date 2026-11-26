@@ -5,6 +5,11 @@ One post's story becomes a 15-second, silent, 4:5 (1080x1350) MP4 that autoplays
 feed: topic + hook types in, the big number counts up, two bars grow to show the comparison,
 one 'why' line, then the stance. All text is burned in, because LinkedIn autoplays without sound.
 
+Audio (optional): a voice-over read by an open-source, offline voice (Piper; the 'cori' and
+'kristin' voices were trained on public-domain LibriVox recordings, so they are safe to use in a
+product) over a soft background track that this file composes itself (no licensed music).
+Each scene lasts as long as its voice line needs. Text stays burned in for muted viewers.
+
 How it works: one HTML page draws the frame for any time t (no CSS animation, so every frame is
 exact). Playwright screenshots it 24 times per second and ffmpeg joins the frames into H.264 MP4
 (the format LinkedIn's Videos API wants: MP4, 3 s to 30 min, 75 KB to 500 MB).
@@ -113,7 +118,148 @@ def _page(spec, mode, name):
     return html
 
 
-def render_video(spec, outpath="data/output/post.mp4", mode="A", name="Tanya Gupta", fps=FPS):
+VOICES = {   # name -> (model file, Hugging Face path); all public-domain training data
+    "cori": ("en_GB-cori-high", "en/en_GB/cori/high"),
+    "kristin": ("en_US-kristin-medium", "en/en_US/kristin/medium"),
+}
+VOICE_DIR = os.environ.get("VOICE_DIR", "data/voices")
+SR = 22050
+
+
+def _voice_model(voice):
+    import urllib.request
+    fname, hf = VOICES[voice]
+    os.makedirs(VOICE_DIR, exist_ok=True)
+    path = os.path.join(VOICE_DIR, fname + ".onnx")
+    for ext in (".onnx", ".onnx.json"):
+        if not os.path.exists(path.replace(".onnx", ext)):
+            urllib.request.urlretrieve(
+                f"https://huggingface.co/rhasspy/piper-voices/resolve/main/{hf}/{fname}{ext}",
+                path.replace(".onnx", ext))
+    return path
+
+
+def spoken(spec):
+    """The line read aloud in each scene. Money and short forms are written out so the voice
+    reads them naturally ('₹14,200 cr' -> '14,200 crore rupees')."""
+    say = dict(spec.get("say") or {})
+    st = spec.get("stat") or {}
+    def money(v):
+        unit = str(st.get("suffix", "")).strip().lower()
+        unit = {"cr": "crore", "l": "lakh", "k": "thousand", "m": "million", "bn": "billion", "%": "percent"}.get(unit, unit)
+        cur = " rupees" if "₹" in str(st.get("prefix", "")) else (" dollars" if "$" in str(st.get("prefix", "")) else "")
+        return f"{int(v):,} {unit}{cur}".replace("  ", " ").strip()
+    if "stat" not in say and st:
+        cmp = spec.get("compare") or []
+        say["stat"] = f"{money(st['value'])}. {st.get('label', '')}."
+        if len(cmp) > 1:
+            say["stat"] = f"{cmp[0]['label']}: {money(cmp[0]['value'])}. {cmp[1]['label']}: just {money(cmp[1]['value'])}."
+    for k in ("hook", "why", "stance"):
+        say.setdefault(k, spec.get(k, ""))
+    return say
+
+
+def _tts(text, model, out_wav):
+    import wave
+    from piper import PiperVoice
+    v = PiperVoice.load(model)
+    with wave.open(out_wav, "wb") as w:
+        v.synthesize_wav(text, w)
+    with wave.open(out_wav) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def _music(duration, sr=SR):
+    """A quiet ambient bed composed in code: four soft chords and a gentle pulse."""
+    import numpy as np
+    t = np.arange(int(duration * sr)) / sr
+    chords = [(220.00, 261.63, 329.63), (174.61, 220.00, 261.63),
+              (130.81, 164.81, 196.00), (196.00, 246.94, 293.66)]       # Am F C G
+    bar = 4.0
+    out = np.zeros_like(t)
+    for i, ch in enumerate(chords * int(duration // (bar * 4) + 1)):
+        a, b = i * bar, (i + 1) * bar + 0.6
+        if a >= duration:
+            break
+        m = (t >= a) & (t < b)
+        tt = t[m] - a
+        env = np.minimum(tt / 0.8, 1) * np.minimum((b - a - tt) / 0.8, 1)
+        for f in ch:
+            out[m] += env * (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(4 * np.pi * f * tt)) / 3
+        pulse = (np.sin(2 * np.pi * 2.0 * tt) > 0.95) * np.exp(-((tt * 2) % 1) * 8)
+        out[m] += 0.15 * pulse * np.sin(2 * np.pi * ch[0] * 2 * tt)
+    out *= np.minimum(t / 1.5, 1) * np.minimum((duration - t) / 1.5, 1)
+    return out / (np.abs(out).max() or 1)
+
+
+def _mix(scenes, clips, duration, music, out_wav, sr=SR):
+    import numpy as np, wave
+    total = np.zeros(int(duration * sr) + sr)
+    voice_mask = np.zeros_like(total)
+    for (name, a, b), path in zip(scenes, clips):
+        if not path:
+            continue
+        with wave.open(path) as w:
+            x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(float) / 32768
+        i = int((a + 0.35) * sr)
+        total[i:i + len(x)] += x[:len(total) - i]
+        voice_mask[i:i + len(x)] = 1
+    if music:
+        m = _music(duration, sr)
+        duck = np.convolve(voice_mask[:len(m)], np.ones(sr // 4) / (sr // 4), mode="same")
+        level = 0.16 if any(clips) else 0.35                          # a bed under a voice, or the only sound
+        total[:len(m)] += m * (level - 0.10 * np.clip(duck, 0, 1))     # quieter still while the voice speaks
+    total = total[:int(duration * sr)]
+    total = total / max(1.0, np.abs(total).max() / 0.9)
+    with wave.open(out_wav, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes((total * 32767).astype(np.int16).tobytes())
+
+
+def render_video(spec, outpath="data/output/post.mp4", mode="A", name="Tanya Gupta", fps=FPS,
+                 voice=None, music=False):
+    """voice: None (silent), 'cori' or 'kristin'. music: add the soft background bed."""
+    global SCENES, DURATION
+    base = [(n, a, b) for n, a, b in SCENES]
+    tmp_audio = tempfile.mkdtemp()
+    clips = [None] * len(base)
+    if voice:
+        model = _voice_model(voice)
+        say = spoken(spec)
+        lens = []
+        for i, (n, a, b) in enumerate(base):
+            text = str(say.get(n, "")).strip()
+            if text:
+                clips[i] = os.path.join(tmp_audio, f"{n}.wav")
+                lens.append(_tts(text, model, clips[i]))
+            else:
+                lens.append(0)
+        t, timed = 0.0, []
+        for (n, a, b), L in zip(base, lens):        # each scene lasts as long as its line needs
+            d = max(b - a, L + 0.9)
+            timed.append((n, round(t, 2), round(t + d, 2)))
+            t += d
+        scenes = timed
+    else:
+        scenes = base
+    SCENES, DURATION = scenes, scenes[-1][2]
+    try:
+        silent = _render_frames(spec, outpath if not (voice or music) else outpath + ".silent.mp4",
+                                mode, name, fps)
+        if voice or music:
+            wav = os.path.join(tmp_audio, "mix.wav")
+            _mix(scenes, clips, DURATION, music, wav)
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-i", wav,
+                            "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest",
+                            "-movflags", "+faststart", outpath], check=True)
+            os.remove(silent)
+    finally:
+        SCENES, DURATION = base, base[-1][2]
+        shutil.rmtree(tmp_audio, ignore_errors=True)
+    return outpath
+
+
+def _render_frames(spec, outpath, mode, name, fps):
     """Render the spec to an MP4. Needs ffmpeg and Playwright's Chromium (both on GitHub's
     ubuntu-24.04 runner once 'playwright install chromium' has run, as job2 already does)."""
     from playwright.sync_api import sync_playwright
