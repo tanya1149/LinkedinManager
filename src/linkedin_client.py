@@ -188,3 +188,50 @@ def update_commentary(post_urn, text):
     r = requests.post(f"https://api.linkedin.com/rest/posts/{enc}", headers=h, json=body)
     r.raise_for_status()
     return r.status_code
+
+
+# ---- video (EXPERIMENT: written from LinkedIn's Videos API docs, not yet tested live) ----
+def upload_video(path):
+    """Upload an MP4 with the Videos API (w_member_social is enough for a member's own video).
+    Returns the video URN. LinkedIn limits: MP4, 3 s to 30 min, 75 KB to 500 MB."""
+    import os
+    owner = config.get("LINKEDIN_PERSON_URN")
+    size = os.path.getsize(path)
+    r = requests.post("https://api.linkedin.com/rest/videos?action=initializeUpload", headers=_headers(),
+                      json={"initializeUploadRequest": {"owner": owner, "fileSizeBytes": size,
+                                                        "uploadCaptions": False, "uploadThumbnail": False}})
+    r.raise_for_status()
+    v = r.json()["value"]
+    etags = []
+    with open(path, "rb") as f:
+        data = f.read()
+    for part in v["uploadInstructions"]:
+        chunk = data[part["firstByte"]:part["lastByte"] + 1]
+        up = requests.put(part["uploadUrl"], data=chunk, headers={"Content-Type": "application/octet-stream"})
+        up.raise_for_status()
+        etags.append(up.headers.get("etag", "").strip('"'))
+    fin = requests.post("https://api.linkedin.com/rest/videos?action=finalizeUpload", headers=_headers(),
+                        json={"finalizeUploadRequest": {"video": v["video"], "uploadToken": v.get("uploadToken", ""),
+                                                        "uploadedPartIds": etags}})
+    fin.raise_for_status()
+    return v["video"]
+
+
+def post_video(text, path, title="", wait_s=60):
+    """Caption + one MP4. LinkedIn processes the video after upload, so retry the post briefly."""
+    import time
+    video = upload_video(path)
+    body = {"author": config.get("LINKEDIN_PERSON_URN"), "commentary": little_text(text),
+            "visibility": "PUBLIC",
+            "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [],
+                             "thirdPartyDistributionChannels": []},
+            "content": {"media": {"id": video, "title": title[:100]}},
+            "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False}
+    last = None
+    for _ in range(max(1, wait_s // 10)):
+        r = requests.post("https://api.linkedin.com/rest/posts", headers=_headers(), json=body)
+        if r.status_code in (200, 201):
+            return r.headers.get("x-restli-id")
+        last = f"{r.status_code} {r.text[:200]}"
+        time.sleep(10)                      # still processing
+    raise RuntimeError(f"video post failed: {last}")
