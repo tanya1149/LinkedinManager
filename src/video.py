@@ -126,7 +126,26 @@ VOICE_DIR = os.environ.get("VOICE_DIR", "data/voices")
 SR = 22050
 
 
+KOKORO_FILES = {   # Kokoro-82M (Apache-2.0), ONNX build; hf_alpha / hf_beta are Indian female voices
+    "kokoro.onnx": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
+    "voices.bin": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+}
+
+
+def _kokoro():
+    import urllib.request
+    from kokoro_onnx import Kokoro
+    os.makedirs(VOICE_DIR, exist_ok=True)
+    for name, url in KOKORO_FILES.items():
+        path = os.path.join(VOICE_DIR, name)
+        if not os.path.exists(path):
+            urllib.request.urlretrieve(url, path)
+    return Kokoro(os.path.join(VOICE_DIR, "kokoro.onnx"), os.path.join(VOICE_DIR, "voices.bin"))
+
+
 def _voice_model(voice):
+    if voice.startswith("kokoro:"):
+        return voice
     import urllib.request
     fname, hf = VOICES[voice]
     os.makedirs(VOICE_DIR, exist_ok=True)
@@ -159,8 +178,19 @@ def spoken(spec):
     return say
 
 
-def _tts(text, model, out_wav):
+def _tts(text, model, out_wav, speed=1.0):
     import wave
+    if model.startswith("kokoro:"):
+        import numpy as np
+        k = _kokoro()
+        a, sr = k.create(text, voice=model.split(":", 1)[1], speed=speed, lang="en-us")
+        pcm = (np.clip(a, -1, 1) * 32767).astype(np.int16)
+        if sr != SR:
+            import scipy.signal as ss
+            pcm = (ss.resample_poly(pcm.astype(float), SR, sr)).astype(np.int16)
+        with wave.open(out_wav, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
+        return len(pcm) / SR
     from piper import PiperVoice
     v = PiperVoice.load(model)
     with wave.open(out_wav, "wb") as w:
@@ -218,7 +248,8 @@ def _mix(scenes, clips, duration, music, out_wav, sr=SR):
 
 def render_video(spec, outpath="data/output/post.mp4", mode="A", name="Tanya Gupta", fps=FPS,
                  voice=None, music=False):
-    """voice: None (silent), 'cori' or 'kristin'. music: add the soft background bed."""
+    """voice: None (silent), 'cori' / 'kristin' (Piper), or 'kokoro:hf_alpha' / 'kokoro:hf_beta'
+    (Indian female, Kokoro). music: add the soft background bed."""
     global SCENES, DURATION
     base = [(n, a, b) for n, a, b in SCENES]
     tmp_audio = tempfile.mkdtemp()
