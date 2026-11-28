@@ -68,9 +68,19 @@ Also write the LinkedIn caption that goes with the video: 300-600 characters, sp
 names the subject, line 2 says who did what, ends on a stance or a real question, max 1 hashtag.
 Return JSON: {{"topic": "2-5 words", "source": "publisher(s) + year", "mode": "A",
 "caption": "...", "beats": [{{"visual": {{...}}, "focus": {{"action": "zoom"}}, "vo": "..."}}]}}"""
-    story = chat_json(system_write(), user, temperature=0.6, role="creative", allow_slow=True,
-                      max_tokens=4000)
-    story = normalize_story(story)
+    story, avoid = {}, None
+    for attempt in range(3):                     # a different provider answers each retry
+        raw = chat_json(system_write(), user, temperature=0.6, role="creative", allow_slow=True, max_tokens=4000,
+                        avoid=avoid)
+        try:
+            from src.llm import label
+            avoid = label()
+        except Exception:
+            pass
+        story = normalize_story(raw)
+        if len(story["beats"]) >= 4:
+            break
+        print(f"  story attempt {attempt + 1}: {len(story['beats'])} beats (keys: {list(raw)[:6] if isinstance(raw, dict) else type(raw)})")
     story = _repair_numbers(story, angle, chat_json, system_write())
     return story
 
@@ -78,10 +88,19 @@ Return JSON: {{"topic": "2-5 words", "source": "publisher(s) + year", "mode": "A
 def normalize_story(s):
     """Make whatever the AI returned safe to render (never raises)."""
     s = s if isinstance(s, dict) else {}
+    if not s.get("beats"):                       # unwrap {"story": {...}} / {"video": {...}} / list shapes
+        inner = next((v for v in s.values() if isinstance(v, dict) and (v.get("beats") or v.get("scenes"))), None)
+        if inner:
+            s = dict(s, **inner)
+        s["beats"] = s.get("beats") or s.get("scenes") or s.get("shots") or []
     beats = []
     for b in s.get("beats") or []:
         if not isinstance(b, dict):
             continue
+        b = dict(b, vo=b.get("vo") or b.get("voiceover") or b.get("voice_over") or b.get("narration")
+                 or b.get("script") or b.get("line") or b.get("text") or "")
+        if not isinstance(b.get("visual"), dict) and isinstance(b.get("type"), str):
+            b["visual"] = {k: v for k, v in b.items() if k not in ("vo", "focus")}
         v = b.get("visual") if isinstance(b.get("visual"), dict) else {}
         t = v.get("type") if v.get("type") in TYPES else "text"
         v["type"] = t
