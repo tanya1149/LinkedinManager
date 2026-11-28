@@ -117,6 +117,18 @@ Return JSON with EXACTLY {n} distinct angles:
 "format":"text|stat-card|chart|carousel|tweet-card","source_type":"backlog|trend"}}]}}"""
 
 
+def _same_story(angle, new_headline):
+    """28 Nov: the critic returned another angle's headline ('RBI card rules') for an Nvidia
+    angle, so the post's headline and story no longer matched. Only accept a rewrite that still
+    names the same subject."""
+    import re as _re
+    w = lambda s: {x for x in _re.findall(r"[a-z0-9]{3,}", str(s).lower())}
+    base = w(angle.get("headline")) | w(" ".join(angle.get("search_terms") or [])) | w(angle.get("anchor"))
+    key = w((angle.get("search_terms") or [""])[0])
+    new = w(new_headline)
+    return bool(key & new) or len(base & new) >= 2
+
+
 def critique(angles, avoid=None):
     """Second pass: a strict editor scores each angle on the five tests and rewrites
     generic headlines into sharper claims. Returns angles with 'scores' + 'score'."""
@@ -158,9 +170,11 @@ The sharper_headline must use everyday words (no jargon or unexplained short for
         scores = {c: int(r.get(c, 0) or 0) for c in CRITERIA}
         a["scores"] = scores
         a["score"] = sum(scores.values())
-        if r.get("sharper_headline"):
+        if r.get("sharper_headline") and _same_story(a, r["sharper_headline"]):
             a["original_headline"] = a.get("headline")
             a["headline"] = r["sharper_headline"]
+        elif r.get("sharper_headline"):
+            print(f"  critic headline rejected (different story): {r['sharper_headline']!r} for {a.get('headline')!r}")
         a["weakness"] = r.get("weakness", "")
     return angles
 

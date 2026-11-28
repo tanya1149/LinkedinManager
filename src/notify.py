@@ -77,7 +77,11 @@ def send_gate1_set(s):
         from src import schedule
         p = schedule.plan_for()
         if p:
-            lines.append(f"📅 Today: {p['label']} · goes live at {p['time']} IST. No reply in 30 min = I take #1.")
+            if "video-story" in p["playbooks"]:
+                lines.append(f"📅 Today: {p['label']} · you'll get a script to record as a voice note; the video posts "
+                             "30 min after I send you the final cut. No reply in 30 min = I take #1.")
+            else:
+                lines.append(f"📅 Today: {p['label']} · goes live at {p['time']} IST. No reply in 30 min = I take #1.")
     except Exception:
         pass
     lines.append("Reply: a number (e.g. 2) to pick · '2 <changes>' to pick & revise · "

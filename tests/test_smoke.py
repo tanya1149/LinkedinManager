@@ -254,3 +254,10 @@ def test_saturday_is_video_day():
     assert schedule.plan_for(sat)["playbooks"] == ["video-story"]
     a, _ = schedule.fit({"playbook": "data-story", "format": "carousel"}, day=sat)
     assert a["playbook"] == "video-story" and a["format"] == "video"
+
+
+def test_critic_cannot_swap_in_another_storys_headline():
+    from src.decide import _same_story
+    a = {"headline": "Nvidia halts chip deliveries to SE Asia", "search_terms": ["Nvidia", "chips"]}
+    assert not _same_story(a, "RBI's new card rules are ending free delivery for online shops")
+    assert _same_story(a, "Nvidia's chip pause leaves SE Asian clouds stranded")
