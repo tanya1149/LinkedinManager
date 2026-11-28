@@ -170,10 +170,21 @@ def polish_story(story):
             named = any(w[:1].isupper() for w in hl.split()) and pos > 0
             if not (re.search(r"\d", hl) or named or hl.lower().strip(" .") in CONTRAST):
                 v["highlight"] = ""
-        # at most one stressed word per voice line
-        bolds = re.findall(r"\*\*(.+?)\*\*", b["vo"])
-        for extra in bolds[1:]:
-            b["vo"] = b["vo"].replace(f"**{extra}**", extra, 1)
+        # stress only what carries the point (a number, a name, a contrast word, the on-screen focus),
+        # and at most one per line: 'Nvidia just **paused**' is noise
+        hl_words = {w.lower() for w in str(v.get("highlight") or "").split()}
+        kept = 0
+        for bw in re.findall(r"\*\*(.+?)\*\*", b["vo"]):
+            line = b["vo"].replace("**", "")
+            at = line.find(bw)
+            starts_sentence = at <= 0 or line[:at].rstrip()[-1:] in ".?!:—"
+            proper = any(w[:1].isupper() for w in bw.split()) and not starts_sentence
+            meaningful = (re.search(r"\d", bw) or proper or bw.lower().strip(" .") in CONTRAST
+                          or bw.lower() in hl_words)
+            if meaningful and kept == 0:
+                kept += 1
+            else:
+                b["vo"] = b["vo"].replace(f"**{bw}**", bw, 1)
     lit = [b for b in story["beats"] if b["visual"].get("highlight") and b["visual"]["type"] in ("text", "title")]
     for b in lit[3:]:                                  # never more than 3 highlighted phrases per video
         b["visual"]["highlight"] = ""
