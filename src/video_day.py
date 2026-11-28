@@ -14,6 +14,7 @@ src/video_day.py — Video Saturday, end to end (no human steps except Tanya's v
 Speech-to-text is faster-whisper (open source, runs on the GitHub runner, no API cost).
 """
 import difflib, json, os, re, shutil, subprocess, tempfile, time
+from src.story_video import ffmpeg_bin
 
 TYPES = {"title", "text", "stat", "bars", "line", "compare", "steps"}
 AUTO_POST_MIN = 30
@@ -179,7 +180,7 @@ def download_voice(file_id, out_path):
 
 def _measure(path):
     """Loudness (LUFS) and true peak of the RAW recording."""
-    out = subprocess.run(["ffmpeg", "-hide_banner", "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"],
+    out = subprocess.run([ffmpeg_bin(), "-hide_banner", "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"],
                          capture_output=True, text=True).stderr
     lufs = re.findall(r"I:\s+(-?[\d.]+) LUFS", out)
     peak = re.findall(r"Peak:\s+(-?[\d.]+) dBFS", out)
@@ -193,7 +194,7 @@ def clean_voice(raw, out_wav):
           "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,"
           "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.3,areverse,"
           "loudnorm=I=-16:TP=-1.5:LRA=11")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af", af, "-ac", "1", "-ar", "44100", out_wav],
+    subprocess.run([ffmpeg_bin(), "-y", "-loglevel", "error", "-i", raw, "-af", af, "-ac", "1", "-ar", "44100", out_wav],
                    check=True)
     return out_wav
 
@@ -206,7 +207,7 @@ def transcribe(wav):
         subprocess.run(["pip", "install", "-q", "faster-whisper"], check=True)
         from faster_whisper import WhisperModel
     import numpy as np
-    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", wav, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+    raw = subprocess.run([ffmpeg_bin(), "-loglevel", "error", "-i", wav, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
                          capture_output=True, check=True).stdout
     audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768
     model = WhisperModel(os.environ.get("WHISPER_MODEL", "base.en"), device="cpu", compute_type="int8")
@@ -268,7 +269,7 @@ def grade(raw_path, clean_wav, story, words, audio_len):
     gaps = [b["start"] - a["end"] for a, b in zip(words, words[1:])]
     long_gaps = [g for g in gaps if g > 2.5]
     # noise: quietest 10% of 50 ms frames vs the speech frames, on the RAW file
-    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", raw_path, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+    raw = subprocess.run([ffmpeg_bin(), "-loglevel", "error", "-i", raw_path, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
                          capture_output=True, check=True).stdout
     x = np.frombuffer(raw, dtype=np.int16).astype(float) / 32768
     fr = [np.sqrt(np.mean(x[i:i + 800] ** 2)) + 1e-9 for i in range(0, max(0, len(x) - 800), 800)]

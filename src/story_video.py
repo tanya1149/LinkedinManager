@@ -21,6 +21,30 @@ beat is timed as a share of that beat, so a slower or faster read never feels ru
 """
 import json, os, re, shutil, subprocess, tempfile
 
+_FF = None
+
+
+def ffmpeg_bin():
+    """ffmpeg path. GitHub's ubuntu-24.04 image no longer ships ffmpeg (28 Nov), so install it
+    on first use: apt (full build) first, then the pip-packaged static build as a fallback."""
+    global _FF
+    if _FF:
+        return _FF
+    _FF = shutil.which("ffmpeg")
+    if not _FF:
+        try:
+            subprocess.run("sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg", shell=True,
+                           check=True, capture_output=True, timeout=300)
+            _FF = shutil.which("ffmpeg")
+        except Exception as ex:
+            print(f"  apt ffmpeg failed: {ex}")
+    if not _FF:
+        subprocess.run(["pip", "install", "-q", "imageio-ffmpeg"], check=True)
+        import imageio_ffmpeg
+        _FF = imageio_ffmpeg.get_ffmpeg_exe()
+    return _FF
+
+
 FPS = 24
 W, H = 1080, 1350
 MODES = {
@@ -220,13 +244,13 @@ def render_story(story, outpath, durations=None, audio_wav=None, mode=None, name
             pg.screenshot(path=os.path.join(tmp, f"f{i:05d}.png"))
         b.close()
     silent = os.path.join(tmp, "silent.mp4")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i",
+    subprocess.run([ffmpeg_bin(), "-y", "-loglevel", "error", "-framerate", str(fps), "-i",
                     os.path.join(tmp, "f%05d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-crf", "20", "-movflags", "+faststart", silent], check=True)
     if audio_wav:
         mix = os.path.join(tmp, "mix.wav")
         _mix_voice(audio_wav, total, mix, music=music, delay=lead)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-i", mix, "-c:v", "copy",
+        subprocess.run([ffmpeg_bin(), "-y", "-loglevel", "error", "-i", silent, "-i", mix, "-c:v", "copy",
                         "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", outpath], check=True)
     else:
         shutil.copy(silent, outpath)
@@ -237,7 +261,7 @@ def render_story(story, outpath, durations=None, audio_wav=None, mode=None, name
 def _mix_voice(voice_wav, total, out_wav, music=True, delay=0.6, sr=44100):
     """Voice placed `delay` s in, a quiet self-composed music bed that dips under the voice."""
     import numpy as np, wave
-    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", voice_wav, "-ac", "1", "-ar", str(sr),
+    raw = subprocess.run([ffmpeg_bin(), "-loglevel", "error", "-i", voice_wav, "-ac", "1", "-ar", str(sr),
                           "-f", "s16le", "-"], capture_output=True, check=True).stdout
     v = np.frombuffer(raw, dtype=np.int16).astype(float) / 32768
     n = int(total * sr)

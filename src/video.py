@@ -28,6 +28,7 @@ spec = {
 }
 """
 import json, os, shutil, subprocess, tempfile
+from src.story_video import ffmpeg_bin
 
 FPS = 24
 SCENES = [            # (start, end) seconds
@@ -280,7 +281,7 @@ def render_video(spec, outpath="data/output/post.mp4", mode="A", name="Tanya Gup
         if voice or music:
             wav = os.path.join(tmp_audio, "mix.wav")
             _mix(scenes, clips, DURATION, music, wav)
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-i", wav,
+            subprocess.run([ffmpeg_bin(), "-y", "-loglevel", "error", "-i", silent, "-i", wav,
                             "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest",
                             "-movflags", "+faststart", outpath], check=True)
             os.remove(silent)
@@ -294,7 +295,7 @@ def _render_frames(spec, outpath, mode, name, fps):
     """Render the spec to an MP4. Needs ffmpeg and Playwright's Chromium (both on GitHub's
     ubuntu-24.04 runner once 'playwright install chromium' has run, as job2 already does)."""
     from playwright.sync_api import sync_playwright
-    assert shutil.which("ffmpeg"), "ffmpeg not installed"
+    ffmpeg_bin()
     os.makedirs(os.path.dirname(outpath) or ".", exist_ok=True)
     tmp = tempfile.mkdtemp()
     page_path = os.path.join(tmp, "v.html")
@@ -308,7 +309,7 @@ def _render_frames(spec, outpath, mode, name, fps):
             pg.evaluate(f"draw({i / fps})")
             pg.screenshot(path=os.path.join(tmp, f"f{i:05d}.png"))
         b.close()
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps),
+    subprocess.run([ffmpeg_bin(), "-y", "-loglevel", "error", "-framerate", str(fps),
                     "-i", os.path.join(tmp, "f%05d.png"),
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart",
                     outpath], check=True)
