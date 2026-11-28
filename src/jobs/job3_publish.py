@@ -73,6 +73,8 @@ def run(item_id, dry_run=True):
         from src.notify import tg_send
         tg_send(f"✅ Published to LinkedIn:\nhttps://www.linkedin.com/feed/update/{urn}")
         fc = (deck.get("first_comment") or "").strip()
+        if not fc:
+            tg_send("ℹ️ This post went out without a first comment: there were no verified sources to cite.")
         if fc:
             try:
                 import time as _t

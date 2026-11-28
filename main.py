@@ -234,7 +234,7 @@ def telegram_webhook(request):
 
         # "post now" while a post is scheduled for later today
         if cmd in ("post now", "publish now", "post it now"):
-            sched = state.list_by_stage("scheduled")
+            sched = state.list_by_stage("scheduled") + state.list_by_stage("video_ready")
             if sched:
                 state.set_stage(sched[0]["id"], "approved")
                 trigger("job3", item_id=sched[0]["id"], live=_live())

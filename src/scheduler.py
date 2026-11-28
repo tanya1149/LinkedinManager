@@ -72,7 +72,8 @@ def tick(trigger, live=True):
     # 3a. Video Saturday. job2 itself posts 30 min after sending the final video; this is the
     #     backup in case that job died (10 min grace so the two never race).
     for it in state.list_by_stage("video_ready"):
-        if time.time() >= float(it.get("publish_at") or 9e12) + 600:
+        grace = 600 if it.get("waiting") else 0          # a job is already waiting to post it: don't race it
+        if time.time() >= float(it.get("publish_at") or 9e12) + grace:
             state.set_stage(it["id"], "approved", auto_approved=True)
             trigger("job3", item_id=it["id"], live=live)
             tg_send("⏰ No reply on the video, so it's going live now.")

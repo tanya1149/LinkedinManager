@@ -445,6 +445,7 @@ def make_and_send_script(item_id, angle):
     story = write_story(angle)
     assert len(story["beats"]) >= 3, "story came back with fewer than 3 beats"
     story["caption"] = _tidy_caption(story.get("caption", ""), angle)
+    story["first_comment"] = _first_comment(story, angle)
     preview = f"data/output/{item_id}_preview.mp4"
     render_story(story, preview)
     state.set_stage(item_id, "video_script", story=story, voice_file_id=None, script_sent=time.time())
@@ -454,6 +455,19 @@ def make_and_send_script(item_id, angle):
     tg_html(script_html(story))
     if story.get("_quality_notes"):
         tg_send("ℹ️ " + "; ".join(story["_quality_notes"]))
+
+
+def _first_comment(story, angle):
+    """Sources behind the story (+ one on-topic extra), built while the research is at hand."""
+    try:
+        from src.jobs.job2_draft import build_first_comment
+        from src import context as ctx
+        from src.llm import chat_json
+        b = ctx.brief(angle, chat_json=chat_json)
+        return build_first_comment({"caption": story.get("caption", ""), "context": b}, angle.get("research"))
+    except Exception as ex:
+        print(f"  WARN first comment failed: {ex}")
+        return ""
 
 
 def _tidy_caption(cap, angle):
@@ -495,15 +509,26 @@ def finish(item_id):
     final = f"data/output/{item_id}_final.mp4"
     render_story(story, final, g["timing"], audio_wav=clean)
     fid = blobstore.blob_upload(final, f"videos/{item_id}.mp4")
-    publish_at = time.time() + AUTO_POST_MIN * 60
+    from src import schedule
+    slot = schedule.slot()
+    publish_at = max(time.time() + AUTO_POST_MIN * 60, slot.timestamp() if slot else 0)
     deck = {"format": "video", "caption": story["caption"], "playbook": "video-story",
-            "first_comment": "", "written_by": (item.get("deck") or {}).get("written_by", "")}
+            "first_comment": story.get("first_comment", ""),
+            "written_by": (item.get("deck") or {}).get("written_by", "")}
     state.set_stage(item_id, "video_ready", deck=deck, visual_ids=[fid], voice_grade=g, publish_at=publish_at)
     tg_video(final, "Final video")
-    tg_send(f"CAPTION:\n{story['caption']}\n\n⏰ Posts automatically in {AUTO_POST_MIN} min unless you reply.\n"
-            "'ok' = post now · 'redo voice' = record again · 'caption: …' = change the caption · 'no' = skip")
+    when = time.strftime("%H:%M", time.gmtime(publish_at + 5.5 * 3600))
+    tg_send(f"CAPTION:\n{story['caption']}\n\n"
+            + (f"💬 FIRST COMMENT (posted ~90 s after the video):\n{deck['first_comment']}\n\n" if deck["first_comment"] else "")
+            + f"⏰ Posts automatically at {when} IST (the best Saturday slot) unless you reply.\n"
+            "'post now' = publish immediately · 'ok' = keep the slot · 'redo voice' = record again · "
+            "'caption: …' = change the caption · 'no' = skip")
     shutil.rmtree(tmp, ignore_errors=True)
-    # wait here for her reply, and post on the dot when the 30 minutes are up
+    if publish_at - time.time() > 35 * 60:     # a later slot: the clock (every 30 min) posts it, no runner waits for hours
+        state.set_stage(item_id, "video_ready", waiting=False)
+        return "scheduled"
+    state.set_stage(item_id, "video_ready", waiting=True)
+    # wait here for her reply, and post on the dot when the time comes
     while time.time() < publish_at:
         time.sleep(30)
         cur = state.load(item_id)

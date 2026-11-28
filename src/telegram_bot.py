@@ -104,6 +104,12 @@ def handle_reply(item, action, text, live=False,
             tg_send("✏️ Caption updated. Still posts at the same time unless you say 'ok' now.")
             return "advance"
         if action == "approve":
+            import re as _re
+            pa = float(item.get("publish_at") or 0)
+            if pa > time.time() + 60 and not _re.search(r"\b(now|immediately|right away|asap)\b", low):
+                tg_send(f"🗓 Approved. It goes out at {time.strftime('%H:%M', time.gmtime(pa + 5.5 * 3600))} IST "
+                        "(the best Saturday slot). Reply 'post now' to publish immediately.")
+                return "advance"
             state.set_stage(iid, "approved")
             trigger_fn("job3", item_id=iid, live=live)
             tg_send("🚀 Posting the video now.")
