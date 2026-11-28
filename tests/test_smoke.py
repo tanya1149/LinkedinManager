@@ -242,7 +242,8 @@ def test_video_align_follows_her_pace():
         for w in line.split():
             words.append({"w": w, "start": t, "end": t + 0.3}); t += 0.4
         t += gap
-    durs, cov, per = align(story, words, t)
+    durs, cov, per, timing = align(story, words, t)
+    assert len(timing["words"][1]) == 6 and timing["words"][1][0] < 0.5
     assert cov > 0.9 and all(p > 0.9 for p in per)
     assert abs(durs[0] - 3.0) < 0.4 and abs(durs[1] - 4.4) < 0.4      # beats follow where she starts each line
 
@@ -273,3 +274,16 @@ def test_polish_story_strips_refs_adds_data_and_pauses():
     assert out["beats"][0]["visual"]["type"] == "stat" and out["beats"][0]["visual"]["value"] == 24.0
     assert "(F1" not in out["beats"][0]["visual"]["label"]
     assert "⏸" in out["beats"][0]["vo"]
+
+
+
+def test_polish_drops_needless_emphasis():
+    from src.video_day import polish_story
+    st = {"beats": [
+        {"visual": {"type": "title", "text": "Nvidia just paused chip shipments", "highlight": "paused"},
+         "focus": {"action": "none"}, "vo": "Nvidia just **paused** **chip** shipments."},
+        {"visual": {"type": "text", "text": "Southeast Asia supplies 24% of it", "highlight": "24%"},
+         "focus": {"action": "both"}, "vo": "It is **24%**."}]}
+    out = polish_story(st)
+    assert out["beats"][0]["visual"]["highlight"] == ""            # an ordinary verb is not emphasis
+    assert out["beats"][0]["vo"].count("**") == 2                  # one stressed word per line

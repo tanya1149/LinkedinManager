@@ -30,9 +30,19 @@ Arc (5-7 beats): 1 the hook (a belief or a famous name people know) -> 2 the con
 what, plain words) -> 3-4 the twist, SHOWN with data -> 5 why it happens -> 6 what it means for
 the viewer -> 7 the stance (one line people remember).
 
+How good data videos look (follow this):
+- ONE idea per beat, 3-6 seconds. Only the key element changes colour; everything else stays neutral.
+- On-screen text is short (max 8 words) and states the finding, not a label ('Passive got 4x less', not 'Fund flows').
+- Highlight (accent colour) ONLY a number, a named company/person/place, or the one contrast word of a
+  'not X but Y' line. Never highlight ordinary verbs or adjectives ('paused', 'big', 'new'). Most text beats
+  need NO highlight at all; use at most 3 highlights in the whole video.
+- Prefer a picture of the data over a sentence: a percentage -> stat (it becomes a 100-dot grid), two
+  numbers -> compare, 3+ numbers -> bars or line, a cause chain -> steps. Aim for 3+ data beats.
+- callout (optional, max 5 words): the annotation that points at the key value ('4x less', '1 in 4').
+
 Each beat = one visual + one voice-over line.
 - visual.type, one of:
-  text    {"text": "max 12 words", "highlight": "2-4 words from text"}
+  text    {"text": "max 8 words", "highlight": "a number / name / contrast word from the text, or ''"}
   title   {"text": "max 10 words", "highlight": "...", "kicker": "2-4 words"}
   stat    {"value": 14200, "prefix": "₹", "suffix": " cr", "label": "max 6 words", "note": "max 10 words"}
   bars    {"title": "...", "prefix": "", "suffix": "", "items": [{"label": "...", "value": 0}], "highlight": "<a label>"}   (2-5 items)
@@ -41,8 +51,8 @@ Each beat = one visual + one voice-over line.
   steps   {"title": "...", "items": ["max 6 words", "..."], "highlight": 0}   (3-4 items; highlight = index)
 - focus.action: "zoom" | "outline" | "both" | "none": where the camera moves in on the key part
   ('highlight'). Use zoom/both on the beats where the story turns.
-- vo: what Tanya SAYS on this beat, max 22 words, warm and spoken. Mark the 1-2 words to stress
-  with **bold**. Mark a short pause with ⏸ and a longer, dramatic pause with ⏸⏸. Write numbers
+- vo: what Tanya SAYS on this beat, max 22 words, warm and spoken. Mark at most ONE word or number
+  per beat to stress with **bold**, and only if it carries the point (a number, a name, 'not'). Mark a short pause with ⏸ and a longer, dramatic pause with ⏸⏸. Write numbers
   the way she would say them ('14,200 crore', '3 times').
 - Every number in a visual or a line MUST come from the fact sheet (same value). No other numbers.
 - Total voice-over 60-110 words. Never two data beats in a row without a 'why' in between.
@@ -140,6 +150,7 @@ def normalize_story(s):
 
 REF = re.compile(r"\s*\((?:F\d+[^)]*|[^)]*\b(?:per|via|source)\b[^)]*)\)", re.I)
 DATA_TYPES = {"stat", "bars", "line", "compare", "steps"}
+CONTRAST = {"not", "never", "only", "but", "less", "more", "half", "double", "twice", "zero", "nobody", "everyone"}
 
 
 def polish_story(story):
@@ -152,9 +163,23 @@ def polish_story(story):
         for k in ("text", "label", "note", "title", "verdict"):
             if isinstance(v.get(k), str):
                 v[k] = REF.sub("", v[k]).strip()
+        # emphasis only where it means something: numbers, names, or a short contrast word
+        if v["type"] in ("text", "title") and v.get("highlight"):
+            hl, txt = str(v["highlight"]), str(v.get("text", ""))
+            pos = txt.find(hl)
+            named = any(w[:1].isupper() for w in hl.split()) and pos > 0
+            if not (re.search(r"\d", hl) or named or hl.lower().strip(" .") in CONTRAST):
+                v["highlight"] = ""
+        # at most one stressed word per voice line
+        bolds = re.findall(r"\*\*(.+?)\*\*", b["vo"])
+        for extra in bolds[1:]:
+            b["vo"] = b["vo"].replace(f"**{extra}**", extra, 1)
+    lit = [b for b in story["beats"] if b["visual"].get("highlight") and b["visual"]["type"] in ("text", "title")]
+    for b in lit[3:]:                                  # never more than 3 highlighted phrases per video
+        b["visual"]["highlight"] = ""
     data = sum(1 for b in story["beats"] if b["visual"]["type"] in DATA_TYPES)
     for b in story["beats"]:
-        if data >= 2:
+        if data >= 3:
             break
         v = b["visual"]
         m = re.search(r"([₹$]?)\s*([\d][\d,.]*)\s*(%|x|cr|crore|lakh|bn|billion|million|days?|years?)?",
@@ -311,14 +336,61 @@ def align(story, words, audio_len):
     coverage = len(match) / max(1, len(script))
     per_beat = [sum(1 for si, o in enumerate(owner) if o == i and si in match) /
                 max(1, sum(1 for o in owner if o == i)) for i in range(n)]
-    return durs, coverage, per_beat
+    return durs, coverage, per_beat, _word_timing(story, words, starts, durs)
+
+
+def _word_timing(story, words, starts, durs):
+    """For every subtitle word: when she says it (seconds from the beat's start), and for every
+    beat: when the key word/number is said, so the focus lands on her word, not on a timer."""
+    heard = [(re.sub(r"[^a-z0-9]", "", w["w"].lower()), w["start"]) for w in words]
+    out_words, focus = [], []
+    for i, b in enumerate(story["beats"]):
+        a, d = starts[i], durs[i]
+        inbeat = [(t, ts - a) for t, ts in heard if a - 0.2 <= ts < a + d]
+        ws = _plain(b["vo"]).split(" ")
+        times, j = [], 0
+        for w in ws:                                   # walk her words in order, matching each script word
+            key = re.sub(r"[^a-z0-9]", "", w.lower())
+            hit = next((k for k in range(j, min(len(inbeat), j + 4)) if key and inbeat[k][0] == key), None)
+            if hit is not None:
+                times.append(max(0.0, inbeat[hit][1])); j = hit + 1
+            else:
+                times.append(None)
+        known = [(k, t) for k, t in enumerate(times) if t is not None]
+        for k in range(len(times)):                    # fill the gaps (numbers, misheard words) by interpolation
+            if times[k] is None:
+                before = [(kk, t) for kk, t in known if kk < k]
+                after = [(kk, t) for kk, t in known if kk > k]
+                if before and after:
+                    (k0, t0), (k1, t1) = before[-1], after[0]
+                    times[k] = t0 + (t1 - t0) * (k - k0) / (k1 - k0)
+                elif before:
+                    times[k] = before[-1][1] + 0.35 * (k - before[-1][0])
+                else:
+                    times[k] = 0.2 + 0.4 * k
+        out_words.append([round(float(min(t, d)), 2) for t in times])
+        v = b["visual"]
+        keys = set()
+        for src in (v.get("highlight"), v.get("callout"), str(v.get("value", "")).split(".")[0]):
+            keys |= {re.sub(r"[^a-z0-9]", "", x.lower()) for x in str(src or "").split()}
+        for bold in re.findall(r"\*\*(.+?)\*\*", b["vo"]):     # the stressed word is the natural focus moment
+            keys |= {re.sub(r"[^a-z0-9]", "", x.lower()) for x in bold.split()[:1]}
+        if v.get("type") == "steps" and isinstance(v.get("highlight"), int) and v.get("items"):
+            keys |= {re.sub(r"[^a-z0-9]", "", x.lower()) for x in str(v["items"][min(v["highlight"], len(v["items"]) - 1)]).split() if len(x) > 4}
+        if v.get("type") == "compare":
+            side = v.get(v.get("highlight")) or {}
+            keys |= {re.sub(r"[^a-z0-9]", "", x.lower()) for x in str(side.get("label", "")).split()[:2]}
+        keys.discard("")
+        hit = next((times[k] for k, w in enumerate(ws) if re.sub(r"[^a-z0-9]", "", w.lower()) in keys), None)
+        focus.append(round(float(min(0.8, max(0.25, (hit / d) if hit is not None and d else 0.5))), 3))
+    return {"durs": [round(x, 3) for x in durs], "focus": focus, "words": out_words}
 
 
 def grade(raw_path, clean_wav, story, words, audio_len):
     """0-100 with plain reasons. Redo under REDO_BELOW."""
     import numpy as np
     lufs, peak = _measure(raw_path)
-    durs, coverage, per_beat = align(story, words, audio_len)
+    durs, coverage, per_beat, timing = align(story, words, audio_len)
     spoken = len(words)
     wpm = 60 * spoken / max(audio_len, 1)
     gaps = [b["start"] - a["end"] for a, b in zip(words, words[1:])]
@@ -350,7 +422,7 @@ def grade(raw_path, clean_wav, story, words, audio_len):
     if long_gaps:
         score -= 10; why.append(f"{len(long_gaps)} long silence(s) in the middle")
     return {"score": max(0, score), "reasons": why, "coverage": round(coverage, 2), "snr_db": round(float(snr), 1),
-            "lufs": lufs, "peak": peak, "wpm": int(wpm), "durations": [round(d, 3) for d in durs]}
+            "lufs": lufs, "peak": peak, "wpm": int(wpm), "durations": [round(d, 3) for d in durs], "timing": timing}
 
 
 # ------------------------------------------------------------------ orchestration (called by job2)
@@ -358,12 +430,12 @@ def make_and_send_script(item_id, angle):
     """Saturday morning: story + silent preview + script to Telegram; waits for the voice note."""
     from src import state, blobstore
     from src.notify import tg_send, tg_html, tg_video
-    from src.story_video import render_story, estimate_durations
+    from src.story_video import render_story
     story = write_story(angle)
     assert len(story["beats"]) >= 3, "story came back with fewer than 3 beats"
     story["caption"] = _tidy_caption(story.get("caption", ""), angle)
     preview = f"data/output/{item_id}_preview.mp4"
-    render_story(story, preview, estimate_durations(story))
+    render_story(story, preview)
     state.set_stage(item_id, "video_script", story=story, voice_file_id=None, script_sent=time.time())
     tg_send(f"🎬 VIDEO SATURDAY  (#{item_id})\n\nTopic: {angle.get('headline')}\n\n"
             f"CAPTION:\n{story['caption']}")
@@ -410,7 +482,7 @@ def finish(item_id):
     tg_send(f"🎙 Voice grade: {g['score']}/100 {verdict}{detail}\n\nCleaned it up (noise, level) and synced the "
             f"animation to your pace. Rendering the final video, ~2 min…")
     final = f"data/output/{item_id}_final.mp4"
-    render_story(story, final, g["durations"], audio_wav=clean)
+    render_story(story, final, g["timing"], audio_wav=clean)
     fid = blobstore.blob_upload(final, f"videos/{item_id}.mp4")
     publish_at = time.time() + AUTO_POST_MIN * 60
     deck = {"format": "video", "caption": story["caption"], "playbook": "video-story",
