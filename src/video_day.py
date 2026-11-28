@@ -369,7 +369,7 @@ def _word_timing(story, words, starts, durs):
                 else:
                     times[k] = 0.2 + 0.4 * k
         out_words.append([round(float(min(t, d)), 2) for t in times])
-        v = b["visual"]
+        v = b.get("visual") or {}
         keys = set()
         for src in (v.get("highlight"), v.get("callout"), str(v.get("value", "")).split(".")[0]):
             keys |= {re.sub(r"[^a-z0-9]", "", x.lower()) for x in str(src or "").split()}
