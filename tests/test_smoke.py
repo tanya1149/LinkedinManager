@@ -286,4 +286,5 @@ def test_polish_drops_needless_emphasis():
          "focus": {"action": "both"}, "vo": "It is **24%**."}]}
     out = polish_story(st)
     assert out["beats"][0]["visual"]["highlight"] == ""            # an ordinary verb is not emphasis
-    assert out["beats"][0]["vo"].count("**") == 2                  # one stressed word per line
+    assert "**" not in out["beats"][0]["vo"]                       # 'paused' / 'chip' carry no point
+    assert out["beats"][1]["vo"].count("**") == 2                  # a number keeps its stress
