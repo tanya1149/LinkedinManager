@@ -497,7 +497,7 @@ def finish(item_id):
     fid = blobstore.blob_upload(final, f"videos/{item_id}.mp4")
     publish_at = time.time() + AUTO_POST_MIN * 60
     deck = {"format": "video", "caption": story["caption"], "playbook": "video-story",
-            "first_comment": "", "written_by": item.get("deck", {}).get("written_by", "")}
+            "first_comment": "", "written_by": (item.get("deck") or {}).get("written_by", "")}
     state.set_stage(item_id, "video_ready", deck=deck, visual_ids=[fid], voice_grade=g, publish_at=publish_at)
     tg_video(final, "Final video")
     tg_send(f"CAPTION:\n{story['caption']}\n\n⏰ Posts automatically in {AUTO_POST_MIN} min unless you reply.\n"
