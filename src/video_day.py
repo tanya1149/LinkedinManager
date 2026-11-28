@@ -82,7 +82,7 @@ Return JSON: {{"topic": "2-5 words", "source": "publisher(s) + year", "mode": "A
             break
         print(f"  story attempt {attempt + 1}: {len(story['beats'])} beats (keys: {list(raw)[:6] if isinstance(raw, dict) else type(raw)})")
     story = _repair_numbers(story, angle, chat_json, system_write())
-    return story
+    return polish_story(story)
 
 
 def normalize_story(s):
@@ -136,6 +136,42 @@ def normalize_story(s):
     s["beats"] = [b for b in beats if b["vo"]][:8]
     s.setdefault("mode", "A")
     return s
+
+
+REF = re.compile(r"\s*\((?:F\d+[^)]*|[^)]*\b(?:per|via|source)\b[^)]*)\)", re.I)
+DATA_TYPES = {"stat", "bars", "line", "compare", "steps"}
+
+
+def polish_story(story):
+    """Code-only fixes the AI often misses (never fails):
+    - drop fact-sheet tags like '(F1, TechCrunch)' from on-screen text
+    - at least two DATA visuals: a text beat whose highlight is a number becomes a stat beat
+    - pause marks in the script if the AI wrote none"""
+    for b in story.get("beats", []):
+        v = b["visual"]
+        for k in ("text", "label", "note", "title", "verdict"):
+            if isinstance(v.get(k), str):
+                v[k] = REF.sub("", v[k]).strip()
+    data = sum(1 for b in story["beats"] if b["visual"]["type"] in DATA_TYPES)
+    for b in story["beats"]:
+        if data >= 2:
+            break
+        v = b["visual"]
+        m = re.search(r"([₹$]?)\s*([\d][\d,.]*)\s*(%|x|cr|crore|lakh|bn|billion|million|days?|years?)?",
+                      str(v.get("highlight") or ""), re.I)
+        if v["type"] in ("text", "title") and m:
+            label = re.sub(r"\s+", " ", str(v.get("text", ""))).strip()     # the full line reads naturally under the number
+            b["visual"] = {"type": "stat", "value": float(m.group(2).replace(",", "")), "prefix": m.group(1) or "",
+                           "suffix": (" " if (m.group(3) or "") not in ("%", "x") else "") + (m.group(3) or "") if m.group(3) else "",
+                           "label": label[:90]}
+            b["focus"] = {"action": "both"}
+            data += 1
+    if not any("⏸" in b["vo"] for b in story["beats"]):
+        for i, b in enumerate(story["beats"]):
+            b["vo"] = re.sub(r"([.?!:—])\s+(?=\S)", r"\1 ⏸ ", b["vo"])
+            if i == len(story["beats"]) - 2:
+                b["vo"] = b["vo"].rstrip() + " ⏸⏸"
+    return story
 
 
 def _story_text(story):

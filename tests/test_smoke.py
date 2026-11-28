@@ -261,3 +261,15 @@ def test_critic_cannot_swap_in_another_storys_headline():
     a = {"headline": "Nvidia halts chip deliveries to SE Asia", "search_terms": ["Nvidia", "chips"]}
     assert not _same_story(a, "RBI's new card rules are ending free delivery for online shops")
     assert _same_story(a, "Nvidia's chip pause leaves SE Asian clouds stranded")
+
+
+def test_polish_story_strips_refs_adds_data_and_pauses():
+    from src.video_day import polish_story
+    st = {"beats": [
+        {"visual": {"type": "text", "text": "SE Asia supplies 24% of China's AI compute (F1, TechCrunch)", "highlight": "24%"},
+         "focus": {"action": "none"}, "vo": "Here is the number. It is big."},
+        {"visual": {"type": "text", "text": "So what?"}, "focus": {"action": "none"}, "vo": "So what? Follow the pipe."}]}
+    out = polish_story(st)
+    assert out["beats"][0]["visual"]["type"] == "stat" and out["beats"][0]["visual"]["value"] == 24.0
+    assert "(F1" not in out["beats"][0]["visual"]["label"]
+    assert "⏸" in out["beats"][0]["vo"]
