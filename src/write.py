@@ -162,6 +162,12 @@ Mumbai to Pune: as long as by car. High-speed rail would change how India travel
 Caption: 1-3 short lines: the context line (who/what/where) and one line of why it matters.
 No hashtags needed.""",
     },
+    "video-story": {
+        "medium": "video",
+        "goal": "reach + watch time (a story people watch to the end, in Tanya's own voice)",
+        "use_when": "Saturdays only: one comparison or trend that becomes a 5-7 beat visual story",
+        "structure": "Handled by src/video_day.py (story beats, voice-over script, animation).",
+    },
     "one-chart": {
         "medium": "chart",
         "goal": "dwell time + shares",

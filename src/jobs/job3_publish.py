@@ -18,7 +18,7 @@ def run(item_id, dry_run=True):
     ids = item.get("visual_ids") or []
     visuals = []
     for i, fid in enumerate(ids):
-        dest = f"data/output/_pub_{item_id}_{i}.png"
+        dest = f"data/output/_pub_{item_id}_{i}{os.path.splitext(fid)[1] or '.png'}"
         visuals.append(blobstore.blob_download(fid, dest))
     if not visuals:
         visuals = item.get("visual_paths") or []
@@ -29,6 +29,9 @@ def run(item_id, dry_run=True):
         print(f"  [DRY] would post format={fmt} as {kind}, caption {len(caption)}ch, "
               f"pages/images={len(visuals)}")
         urn = "urn:li:share:DRYRUN"
+    elif fmt == "video" and visuals:
+        from src.linkedin_client import post_video
+        urn = post_video(caption, visuals[0], title=angle.get("headline", "")[:100])
     elif fmt == "text" or not visuals:
         from src.linkedin_client import post_text
         urn = post_text(caption)

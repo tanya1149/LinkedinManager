@@ -23,6 +23,23 @@ def tg_send(text):
                   json={"chat_id": CHAT(), "text": text}, timeout=30)
     print(f"Telegram API Response: {response.text}", flush=True)
 
+def tg_html(text):
+    """Message with <b>bold</b>/<i>italics</i> (used for the voice-over script)."""
+    r = requests.post(API("sendMessage"), json={"chat_id": CHAT(), "text": text, "parse_mode": "HTML"}, timeout=30)
+    if not r.ok:                                    # bad markup must never lose the message
+        import re as _re
+        tg_send(_re.sub(r"</?[bi]>", "", text))
+
+
+def tg_video(path, caption=""):
+    if not path or not os.path.exists(path):
+        return
+    with open(path, "rb") as f:
+        requests.post(API("sendVideo"), data={"chat_id": CHAT(), "caption": caption[:1000],
+                                              "supports_streaming": "true"},
+                      files={"video": f}, timeout=180)
+
+
 def tg_photo(path):
     if not path or not os.path.exists(path):
         return

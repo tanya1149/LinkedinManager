@@ -75,6 +75,44 @@ def handle_confirm_reply(s, text, trigger_fn=trigger, reviser=revise_angle):
 def handle_reply(item, action, text, live=False,
                  reviser=revise_angle, trigger_fn=trigger):
     iid, stage = item["id"], item["stage"]
+
+    # ---- Video Saturday ----
+    if stage == "video_script":
+        if action == "reject":
+            state.set_stage(iid, "rejected"); tg_send("OK, no video this week.")
+            return "advance"
+        if action == "approve":
+            tg_send("🎙 Waiting for your voice note: record the script above and send it here.")
+            return "advance"
+        item["feedback_log"].append({"t": time.time(), "text": text})
+        state.set_stage(iid, "topic_approved", feedback_log=item["feedback_log"])
+        trigger_fn("job2", item_id=iid)
+        tg_send("✍️ Rewriting the video script with your note, back in ~3 min.")
+        return "advance"
+    if stage == "video_ready":
+        low = (text or "").strip().lower()
+        if "redo" in low or "record again" in low or "re-record" in low:
+            from src.video_day import script_html
+            from src.notify import tg_html
+            state.set_stage(iid, "video_script", voice_file_id=None, publish_at=None)
+            tg_html(script_html(item["story"]))
+            tg_send("🎙 Send a new voice note whenever you're ready.")
+            return "advance"
+        if low.startswith("caption:"):
+            deck = dict(item.get("deck") or {}, caption=text.split(":", 1)[1].strip())
+            state.set_stage(iid, "video_ready", deck=deck)
+            tg_send("✏️ Caption updated. Still posts at the same time unless you say 'ok' now.")
+            return "advance"
+        if action == "approve":
+            state.set_stage(iid, "approved")
+            trigger_fn("job3", item_id=iid, live=live)
+            tg_send("🚀 Posting the video now.")
+            return "advance"
+        if action == "reject":
+            state.set_stage(iid, "rejected"); tg_send("Discarded the video.")
+            return "advance"
+        tg_send("Reply 'ok' to post now, 'redo voice' to record again, 'caption: …' to change the caption, or 'no'.")
+        return "advance"
     
     if stage in ("proposed", "proposed_notified"):
         if action == "approve":
@@ -128,7 +166,8 @@ def handle_reply(item, action, text, live=False,
 
 def pending_item():
     # Returns items waiting at any validation gate phase
-    for it in state.list_by_stage("proposed") + state.list_by_stage("proposed_notified") + \
+    for it in state.list_by_stage("video_ready") + state.list_by_stage("video_script") + \
+               state.list_by_stage("proposed") + state.list_by_stage("proposed_notified") + \
                state.list_by_stage("drafted") + state.list_by_stage("drafted_notified"):
         return it
     return None

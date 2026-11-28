@@ -136,6 +136,25 @@ def telegram_webhook(request):
     msg = update.get("message") or update.get("edited_message") or {}
     text = msg.get("text", "")
 
+    # 1b) Video Saturday: a voice note (or audio file) is Tanya's voice-over
+    voice = msg.get("voice") or msg.get("audio") or (
+        msg.get("document") if str((msg.get("document") or {}).get("mime_type", "")).startswith("audio") else None)
+    if voice and _chat_ok(msg):
+        if _already_processed(update_id):
+            return ("", 200)
+        try:
+            waiting = state.list_by_stage("video_script") + state.list_by_stage("video_ready")
+            if waiting:
+                it = waiting[0]
+                state.set_stage(it["id"], "voice_received", voice_file_id=voice["file_id"], publish_at=None)
+                trigger("job2", item_id=it["id"])
+                tg_send("🎙 Got your voice note. Cleaning it up, grading it and syncing the animation (~4 min)…")
+            else:
+                tg_send("Thanks! But no video is waiting for a voice-over right now.")
+        except Exception as ex:
+            tg_send(f"⚠️ Couldn't take the voice note: {ex}")
+        return ("", 200)
+
     # 2) ignore non-text updates and anything not from the owner's chat
     if not text or not _chat_ok(msg):
         return ("", 200)

@@ -34,6 +34,11 @@ DAY_PLAN = {
         "brief": "fun and relatable: a trending moment (film, cricket, viral app, festival sale) and the business lesson inside it, ending with a question"},
 }
 
+DAY_PLAN[5] = {"time": "11:00", "label": "Video Saturday",
+               "playbooks": ["video-story"],
+               "brief": "an animated infographic video that TELLS a story with one striking comparison or trend, "
+                        "voiced by Tanya: a known name or belief, the twist shown in data, why, what it means for you"}
+
 AUTO_PICK_AFTER_MIN = 30      # no reply at Gate 1 for 30 min (08:00 -> 08:30): pick #1
 JOB1_AT = "08:00"
 

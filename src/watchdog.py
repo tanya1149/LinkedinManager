@@ -21,8 +21,8 @@ def run():
     """Self-healing: a job that died (item stuck for 15+ min) is re-triggered automatically,
     up to MAX_AUTO_RETRIES times. Only after that does it ask you to step in."""
     from src.gh_trigger import trigger
-    job_for = {"topic_approved": "job2", "approved": "job3"}
-    for st in ("topic_approved", "approved"):
+    job_for = {"topic_approved": "job2", "approved": "job3", "voice_received": "job2"}
+    for st in ("topic_approved", "approved", "voice_received"):
         for it in state.list_by_stage(st):
             if it.get("warned") or time.time() - it.get("updated", 0) <= STUCK_SECONDS:
                 continue

@@ -52,6 +52,9 @@ def run(item_id):
     try:
         item = state.load(item_id)
         assert item, f"no item {item_id}"
+        if item["stage"] == "voice_received":          # Video Saturday: her voice note is in
+            from src import video_day
+            return video_day.finish(item_id)
         
         # FIX 1: Tighten the allowed stage so it ONLY drafts approved topics
         assert item["stage"] == "topic_approved", \
@@ -72,6 +75,11 @@ def run(item_id):
         except Exception as ex:
             print(f"  WARN research failed, writing without a fact sheet: {ex}")
             angle["research"] = {"facts": [], "sources": []}
+
+        if angle.get("playbook") == "video-story":     # Video Saturday: story + script, then wait for her voice
+            from src import video_day
+            video_day.make_and_send_script(item_id, angle)
+            return item
 
         try:
             wrapper = write_post(angle)

@@ -29,7 +29,8 @@ def _expire_stale():
     """Old unanswered items would block job1 forever ('already in flight')."""
     limits = {"proposed": 20, "proposed_notified": 20, "proposed_set": 20, "await_confirm": 20,
               "topic_approved": 20,
-              "drafted": 48, "drafted_notified": 48, "scheduled": 48}
+              "drafted": 48, "drafted_notified": 48, "scheduled": 48,
+              "video_script": 20, "video_ready": 48}
     for st, hours in limits.items():
         for it in state.list_by_stage(st):
             if time.time() - float(it.get("updated") or it.get("created") or 0) > hours * 3600:
@@ -40,8 +41,8 @@ def _expire_stale():
 def tick(trigger, live=True):
     from src.telegram_bot import _promote_and_draft
     now = schedule.now()
-    if now.weekday() >= 5:
-        return "weekend"
+    if schedule.plan_for() is None:
+        return "no plan today"
     _expire_stale()
     done = []
     h, m = map(int, schedule.JOB1_AT.split(":"))
@@ -67,6 +68,21 @@ def tick(trigger, live=True):
     for s in state.list_by_stage("await_confirm"):     # picked with changes, never confirmed
         if now >= pick_from and time.time() - float(s.get("updated") or 0) >= 600:
             _promote_and_draft(s, s.get("picked_index") or 0, trigger); done.append("auto-confirm")
+
+    # 3a. Video Saturday. job2 itself posts 30 min after sending the final video; this is the
+    #     backup in case that job died (10 min grace so the two never race).
+    for it in state.list_by_stage("video_ready"):
+        if time.time() >= float(it.get("publish_at") or 9e12) + 600:
+            state.set_stage(it["id"], "approved", auto_approved=True)
+            trigger("job3", item_id=it["id"], live=live)
+            tg_send("⏰ No reply on the video, so it's going live now.")
+            return ", ".join(done + [f"publish video {it['id']}"])
+    for it in state.list_by_stage("video_script"):   # one gentle reminder 4 h after the script
+        if not it.get("reminded") and time.time() - float(it.get("script_sent") or it.get("updated") or 0) > 4 * 3600:
+            state.set_stage(it["id"], "video_script", reminded=True)
+            tg_send("🎙 Reminder: today's video is waiting for your voice note (script above). "
+                    "Reply 'no' to skip this week.")
+            done.append("voice reminder")
 
     # 3. publish at today's slot
     slot = schedule.slot()

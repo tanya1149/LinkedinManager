@@ -215,3 +215,42 @@ def test_fit_reshapes_angle_unless_user_chose_format():
     b, note2 = schedule.fit({"headline": "x", "playbook": "data-story", "format": "carousel",
                              "extra_direction": "make it a carousel please"}, day=thu)
     assert b["playbook"] == "data-story" and note2 == ""
+
+
+# ---- Video Saturday ----
+def test_video_story_normalize_and_script():
+    from src.video_day import normalize_story, script_html, _plain
+    s = normalize_story({"beats": [
+        {"visual": {"type": "bars", "items": [{"label": "A", "value": "1,200"}, {"label": "B", "value": 300}]},
+         "focus": {"action": "zoom"}, "vo": "Look at **this** gap. ⏸⏸ Huge."},
+        {"visual": {"type": "weird"}, "vo": "Why? ⏸ Commission."},
+        {"visual": {"type": "line", "points": [{"x": "1", "y": 1}]}, "vo": "Too few points."}]})
+    assert s["beats"][0]["visual"]["items"][0]["value"] == 1200.0
+    assert s["beats"][1]["visual"]["type"] == "text" and s["beats"][2]["visual"]["type"] == "text"
+    html = script_html(s)
+    assert "<b>this</b>" in html and "⏸⏸" in html
+    assert _plain("Look at **this** gap. ⏸⏸ Huge.") == "Look at this gap. Huge."
+
+
+def test_video_align_follows_her_pace():
+    from src.video_day import align
+    story = {"beats": [{"vo": "Everyone says index funds win."}, {"vo": "But active funds got the money."},
+                       {"vo": "Follow the commission."}]}
+    words, t = [], 0.0
+    for line, gap in (("Everyone says index funds win.", 1.0), ("But active funds got the money.", 2.0),
+                      ("Follow the commission.", 0.5)):
+        for w in line.split():
+            words.append({"w": w, "start": t, "end": t + 0.3}); t += 0.4
+        t += gap
+    durs, cov, per = align(story, words, t)
+    assert cov > 0.9 and all(p > 0.9 for p in per)
+    assert abs(durs[0] - 3.0) < 0.4 and abs(durs[1] - 4.4) < 0.4      # beats follow where she starts each line
+
+
+def test_saturday_is_video_day():
+    import datetime
+    from src import schedule
+    sat = datetime.date(2026, 11, 28)
+    assert schedule.plan_for(sat)["playbooks"] == ["video-story"]
+    a, _ = schedule.fit({"playbook": "data-story", "format": "carousel"}, day=sat)
+    assert a["playbook"] == "video-story" and a["format"] == "video"

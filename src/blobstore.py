@@ -31,7 +31,14 @@ def blob_download(repo_path, dest_local):
     url = f"{API}/repos/{repo}/contents/{repo_path}"
     r = requests.get(url, headers=_h(), params={"ref": "main"})
     r.raise_for_status()
-    data = base64.b64decode(r.json()["content"])
+    j = r.json()
+    if j.get("content"):
+        data = base64.b64decode(j["content"])
+    else:                       # >1 MB (videos): ask for the raw bytes instead
+        raw = requests.get(url, headers=dict(_h(), Accept="application/vnd.github.raw"),
+                           params={"ref": "main"}, timeout=120)
+        raw.raise_for_status()
+        data = raw.content
     os.makedirs(os.path.dirname(dest_local) or ".", exist_ok=True)
     open(dest_local, "wb").write(data)
     return dest_local
