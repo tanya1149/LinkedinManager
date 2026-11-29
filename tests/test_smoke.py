@@ -312,3 +312,21 @@ def test_parse_linkedin_exports(tmp_path):
     p = parse_export(str(f))["7399000000000000001"]
     assert p == {"url": u, "date": "2026-11-28", "impressions": 2150, "reactions": 31,
                  "comments": 6, "reposts": 2, "saves": 4}
+
+
+def test_poll_sunday_plan_and_fix():
+    import datetime
+    from src import schedule
+    from src.write import PLAYBOOKS, validate
+    from src.guard import autofix
+    sun = datetime.date(2026, 11, 29)
+    assert schedule.plan_for(sun)["playbooks"] == ["poll-take"] and PLAYBOOKS["poll-take"]["medium"] == "poll"
+    a, _ = schedule.fit({"playbook": "teardown", "format": "carousel", "headline": "x"}, sun)
+    assert a["format"] == "poll"
+    d = autofix({"format": "poll", "caption": "c" * 600, "poll": {
+        "question": "Q " * 90, "options": ["Yes, the same comeback for sure, no doubt", "yes, the same comeback for sure, no doubt", "No", "Not sure", "Maybe"]}})
+    assert d["format"] == "poll" and len(d["poll"]["question"]) <= 140 and d["poll"]["question"].endswith("?")
+    assert 2 <= len(d["poll"]["options"]) <= 4 and all(len(o) <= 30 for o in d["poll"]["options"])
+    assert validate(d)
+    bad = autofix({"format": "poll", "caption": "c", "poll": {"question": "Q?", "options": ["only one"]}})
+    assert bad["format"] == "text"

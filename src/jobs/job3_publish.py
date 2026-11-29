@@ -29,6 +29,9 @@ def run(item_id, dry_run=True):
         print(f"  [DRY] would post format={fmt} as {kind}, caption {len(caption)}ch, "
               f"pages/images={len(visuals)}")
         urn = "urn:li:share:DRYRUN"
+    elif fmt == "poll" and (deck.get("poll") or {}).get("options"):
+        from src.linkedin_client import post_poll
+        urn = post_poll(caption, deck["poll"]["question"], deck["poll"]["options"])
     elif fmt == "video" and visuals:
         from src.linkedin_client import post_video
         urn = post_video(caption, visuals[0], title=angle.get("headline", "")[:100])

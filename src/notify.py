@@ -120,8 +120,11 @@ def send_gate2(item):
     local = item.get("visual_paths") or []
     has_visual = bool(ids or local)
     header = f"📝 GATE 2 — Final Post  (#{item['id']})  [{deck.get('format')}]"
+    pl = deck.get("poll") if deck.get("format") == "poll" else None
     tg_send(f"{header}\n\nCAPTION:\n{deck.get('caption','')}"
-            + ("\n\n(visual below)" if has_visual else ""))
+            + ("\n\n(visual below)" if has_visual else "")
+            + (f"\n\n📊 POLL (runs 7 days): {pl.get('question','')}\n"
+               + "\n".join(f"  ○ {o}" for o in pl.get("options", [])) if pl else ""))
     try:
         from src import schedule
         p = schedule.plan_for()

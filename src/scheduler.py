@@ -1,5 +1,5 @@
 """
-The clock. cron-job.org calls the GitHub API every 30 min (Mon-Fri 08:00-17:30 IST) to
+The clock. cron-job.org calls the GitHub API every 30 min (every day from 08:00 IST until the day's slot) to
 start the "watchdog" workflow, which runs tick() after its stuck-job check. GitHub never
 sleeps, so nothing depends on waking the free Render app (on 23 Nov Render answered
 cron-job.org's calls with 503 and never woke up). tick() decides what is due:

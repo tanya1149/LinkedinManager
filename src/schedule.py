@@ -39,6 +39,11 @@ DAY_PLAN[5] = {"time": "18:00", "label": "Video Saturday",   # Buffer 2026: Sat 
                "brief": "an animated infographic video that TELLS a story with one striking comparison or trend, "
                         "voiced by Tanya: a known name or belief, the twist shown in data, why, what it means for you"}
 
+DAY_PLAN[6] = {"time": "11:00", "label": "Poll Sunday",   # slow Sunday-morning scrolling; a poll runs all week
+               "playbooks": ["poll-take"],
+               "brief": "a controversial but fair question on a hot business/tech/workplace story where reasonable "
+                        "people split: a strong stance in the caption, then a poll that makes everyone pick a side"}
+
 AUTO_PICK_AFTER_MIN = 30      # no reply at Gate 1 for 30 min (08:00 -> 08:30): pick #1
 JOB1_AT = "08:00"
 

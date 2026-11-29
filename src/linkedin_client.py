@@ -58,6 +58,25 @@ def post_text(text):
     r.raise_for_status()
     return r.headers.get("x-restli-id")  # the post URN
 
+def post_poll(text, question, options, duration="SEVEN_DAYS"):
+    """Text post with a LinkedIn poll (works with w_member_social). No image allowed."""
+    body = {
+        "author": config.get("LINKEDIN_PERSON_URN"),
+        "commentary": little_text(text),
+        "visibility": "PUBLIC",
+        "distribution": {"feedDistribution": "MAIN_FEED",
+                         "targetEntities": [], "thirdPartyDistributionChannels": []},
+        "content": {"poll": {"question": question[:140],
+                             "options": [{"text": o[:30]} for o in options[:4]],
+                             "settings": {"duration": duration}}},
+        "lifecycleState": "PUBLISHED",
+        "isReshareDisabledByAuthor": False,
+    }
+    r = requests.post("https://api.linkedin.com/rest/posts", headers=_headers(), json=body)
+    r.raise_for_status()
+    return r.headers.get("x-restli-id")
+
+
 def delete_post(post_urn):
     enc = urllib.parse.quote(post_urn, safe="")
     r = requests.delete(f"https://api.linkedin.com/rest/posts/{enc}", headers=_headers(False))

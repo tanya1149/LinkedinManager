@@ -6,7 +6,7 @@ if it crashes or returns a broken post, the previous good version is kept and a 
 added. autofix() then repairs anything still out of shape (wrong slide count, missing
 cover/CTA, missing card) or downgrades the format instead of failing the whole job.
 """
-import copy, traceback
+import copy, re, traceback
 
 MIN_SLIDES, MAX_SLIDES = 3, 9
 
@@ -29,11 +29,43 @@ def problems(deck):
     elif fmt == "stat-card":
         if not (isinstance(deck.get("card"), dict) and deck["card"].get("big_stat")):
             p.append("stat-card without a number")
+    elif fmt == "poll":
+        pl = deck.get("poll") if isinstance(deck.get("poll"), dict) else {}
+        opts = [o for o in pl.get("options") or [] if str(o).strip()]
+        if not str(pl.get("question") or "").strip() or not 2 <= len(opts) <= 4:
+            p.append("poll without a question or 2-4 options")
     elif fmt == "chart":
         ch = deck.get("chart")
         if not (isinstance(ch, dict) and ch.get("series") and ch.get("x_labels")):
             p.append("chart without data")
     return p
+
+
+def _short(s, n):
+    s = " ".join(str(s or "").split())
+    if len(s) <= n:
+        return s
+    cut = s[:n].rsplit(" ", 1)[0].rstrip(",;:-")
+    return cut if len(cut) >= n // 2 else s[:n]
+
+
+def fix_poll(deck):
+    """LinkedIn limits: question <= 140 chars, 2-4 options of <= 30 chars, no duplicates."""
+    pl = deck.get("poll")
+    if not isinstance(pl, dict):
+        return deck
+    opts = pl.get("options") or []
+    if isinstance(opts, str):
+        opts = [o for o in re.split(r"\n|\s*/\s*|\s*\|\s*", opts)]
+    clean = []
+    for o in opts:
+        o = _short(o.get("text") if isinstance(o, dict) else o, 30)
+        if o and o.lower() not in [c.lower() for c in clean]:
+            clean.append(o)
+    pl["options"] = clean[:4]
+    raw = " ".join(str(pl.get("question") or "").split())
+    pl["question"] = raw if len(raw) <= 140 else _short(raw, 139).rstrip("?,.") + "?"
+    return deck
 
 
 def guarded(name, fn, deck, *args, **kwargs):
@@ -93,6 +125,11 @@ def autofix(deck, fallback_caption=""):
     if deck.get("format") == "tweet-card" and problems(deck):
         notes.append("tweet card had no text -> sent as text post")
         deck["format"] = "text"; deck.pop("card", None)
-    if deck.get("format") not in ("text", "carousel", "stat-card", "chart", "tweet-card"):
+    if deck.get("format") == "poll":
+        fix_poll(deck)
+        if problems(deck):
+            notes.append("poll had no usable question/options -> sent as text post")
+            deck["format"] = "text"; deck.pop("poll", None)
+    if deck.get("format") not in ("text", "carousel", "stat-card", "chart", "tweet-card", "poll"):
         deck["format"] = "text"
     return deck

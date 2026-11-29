@@ -113,7 +113,7 @@ Return JSON with EXACTLY {n} distinct angles:
 "reader_stakes":"what changes for the reader","search_terms":["entity","keyword"],
 "everyone_says":"the obvious take in the coverage","my_read":"the deeper layer Tanya pulls out",
 "anchor":"the famous name or story it opens on, or ''",
-"playbook":"teardown|lateral-take|data-story|framework|contrarian-take|one-chart|one-liner|witty-trend|video-story",
+"playbook":"teardown|lateral-take|data-story|framework|contrarian-take|one-chart|one-liner|witty-trend|video-story|poll-take",
 "format":"text|stat-card|chart|carousel|tweet-card","source_type":"backlog|trend"}}]}}"""
 
 

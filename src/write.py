@@ -162,6 +162,22 @@ Mumbai to Pune: as long as by car. High-speed rail would change how India travel
 Caption: 1-3 short lines: the context line (who/what/where) and one line of why it matters.
 No hashtags needed.""",
     },
+    "poll-take": {
+        "medium": "poll",
+        "goal": "votes + comments (a poll everyone has an opinion on, and a stance they argue with)",
+        "use_when": "Sundays: a hot, divisive story (a double standard, a U-turn, a bold bet) where people split",
+        "structure": """PLAYBOOK = POLL TAKE (text post + a LinkedIn poll, no image):
+Hook: name the story and the uncomfortable part in line 1 ('Nvidia brought Jensen Huang back 11 days after he resigned.').
+Context line: who did what, when, in one or two plain lines, with the dates/numbers that make it sharp.
+Then the provocation: flip one detail, or name the double standard / the bet everyone avoids saying out loud.
+Take a clear side in 1-2 lines. Strong, but fair: attack decisions and systems, never a private person;
+allegations stay 'reported' or 'suspected', never stated as fact; no insults, no stereotypes.
+Last line points to the poll ('Vote in the poll, and tell me why in the comments.'). Do NOT ask the
+poll question in the caption too.
+poll.question: max 140 characters, concrete and loaded with the story's own detail
+('Same affair, same suspected spy. If Jensen were Jennifer, would Nvidia have called her back?').
+poll.options: 2-4 options, each max 30 characters, real sides people pick (not 'Other'); one may be 'Not sure'.""",
+    },
     "video-story": {
         "medium": "video",
         "goal": "reach + watch time (a story people watch to the end, in Tanya's own voice)",
@@ -208,6 +224,11 @@ def get_format_instructions(fmt):
     instructions = {
         "text": f"""Format = TEXT-ONLY. The caption IS the entire post — no attachment.
 Return JSON in the 'post' object: {{"format":"text","caption":"<{cap_spec}>"}}
+{common}""",
+
+        "poll": f"""Format = POLL (the caption is the whole post text, plus a LinkedIn poll; no image).
+Return JSON in the 'post' object: {{"format":"poll","caption":"<{cap_spec}>",
+"poll":{{"question":"max 140 characters","options":["max 30 characters", "...2 to 4 options"]}}}}
 {common}""",
 
         "tweet-card": f"""Format = TWEET-CARD (a short caption + ONE square image that looks like a bold tweet).
@@ -691,6 +712,12 @@ def validate(deck):
         print(f"  WARN caption length {len(cap)} outside preferred {min_chars}-{max_chars}")
     
     if fmt == "text":
+        return True
+    if fmt == "poll":
+        pl = deck.get("poll") or {}
+        assert 0 < len(str(pl.get("question") or "")) <= 140, "poll question missing or over 140 chars"
+        assert 2 <= len(pl.get("options") or []) <= 4, "poll needs 2-4 options"
+        assert all(0 < len(o) <= 30 for o in pl["options"]), "poll option over 30 chars"
         return True
     assert deck.get("mode") in ("A", "B"), "visual format needs mode A or B"
     if fmt == "tweet-card":
