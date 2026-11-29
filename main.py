@@ -164,6 +164,8 @@ def telegram_webhook(request):
             from src import performance
             path = performance.download_tg_file(doc["file_id"], "/tmp/linkedin_export.xlsx")
             tg_send(performance.record_from_export(path))
+            if any(ch.isdigit() for ch in msg.get("caption", "")):   # typed numbers with the file
+                tg_send(performance.record_from_text(msg["caption"]))
         except Exception as ex:
             tg_send(f"⚠️ Couldn't read that export: {ex}")
         return ("", 200)

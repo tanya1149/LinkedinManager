@@ -5,9 +5,10 @@ Every morning job1 calls morning_refresh() BEFORE suggesting topics:
   1. For posts 1-14 days old, try LinkedIn's official analytics API. This needs the
      r_member_postAnalytics permission (LinkedIn "Community Management API" product).
      Until LinkedIn approves that, the call is refused and we fall back to step 2.
-  2. Ask on Telegram for the numbers of posts that are 1-7 days old and still empty
-     Easiest is LinkedIn's own Analytics export (.xlsx) sent to the bot: parse_export()
-     reads it and fills every post at once. Typed numbers in any format also work.
+  2. Otherwise read reactions with the Reactions API (works today), every morning, by itself.
+     Never asks Tanya. Whenever she likes, she can send LinkedIn's Analytics export (.xlsx,
+     optionally with typed numbers as the caption) or just type numbers; they are mapped to
+     the right posts by date / topic and fill impressions, comments, reposts and saves.
   3. learn(): compare what did well vs badly (format, playbook, angle type, hook pattern,
      topic, model, day) and write plain-English insights into the sheet's Learnings cell,
      which the idea generator and the strategist already read.
@@ -82,6 +83,13 @@ def _age_days(rec):
         return 999
 
 
+def _weekday(rec):
+    try:
+        return datetime.date.fromisoformat(str(rec.get("date"))[:10]).strftime("%A")
+    except ValueError:
+        return ""
+
+
 def _urn(rec):
     m = re.search(r"(urn:li:(?:share|ugcPost):\d+)", str(rec.get("post_link", "")))
     return m.group(1) if m else None
@@ -118,6 +126,38 @@ def fetch_api(urn):
     return out or None
 
 
+def fetch_reactions(urn):
+    """Total reactions on one post from LinkedIn's Reactions API (allowed with w_member_social)."""
+    tok = config.get("LINKEDIN_ACCESS_TOKEN")
+    H = {"Authorization": f"Bearer {tok}", "LinkedIn-Version": config.get("LINKEDIN_VERSION") or "202611",
+         "X-Restli-Protocol-Version": "2.0.0"}
+    base = f"https://api.linkedin.com/rest/reactions/(entity:{urllib.parse.quote(urn, safe='')})?q=entity&count=100"
+    total = 0
+    try:
+        for start in range(0, 2000, 100):           # 'total' only counts the page, so page through
+            r = requests.get(f"{base}&start={start}", headers=H, timeout=20)
+            if not r.ok:
+                return None if start == 0 else total
+            got = len(r.json().get("elements") or [])
+            total += got
+            if got < 100:
+                return total
+    except (requests.RequestException, ValueError):
+        return None if total == 0 else total
+    return total
+
+
+def fetch_auto(urn, rec):
+    """Everything the bot can read by itself: full analytics if LinkedIn ever grants it,
+    otherwise reactions. Never lowers a number someone already gave (counts only grow)."""
+    nums = fetch_api(urn) or {}
+    if "reactions" not in nums:
+        n = fetch_reactions(urn)
+        if n is not None:
+            nums["reactions"] = n
+    return {k: v for k, v in nums.items() if v is not None and v >= (_num(rec.get(k)) or 0)}
+
+
 # ---------------------------------------------------------------- 2. Telegram check-in
 def ask_on_telegram(pending):
     from src.notify import tg_send
@@ -150,8 +190,14 @@ def record_from_text(text):
     from src.llm import chat_json
     from src import state
     req = pending_request()
-    if not req:
-        return "No metrics request is open."
+    if not req:                     # no open check-in: map to the bot's posts of the last 3 weeks
+        _, rows = _rows()
+        recent = [(n, r) for n, r in rows if _urn(r) and "DRYRUN" not in _urn(r) and _age_days(r) <= 21]
+        req = {"posts": [{"key": f"P{k}", "row": n, "note": f"{r.get('date','')[:10]} "
+                          f"({_weekday(r)}) · {r.get('note','')[:70]}"}
+                         for k, (n, r) in enumerate(reversed(recent), 1)]}
+        if not req["posts"]:
+            return "There are no recent bot posts to attach those numbers to."
     if text.strip().lower() in ("skip metrics", "skip", "no metrics"):
         state.save_raw({"id": REQ_ID, "stage": "meta", "posts": []})
         return "OK, skipped this round."
@@ -160,8 +206,9 @@ def record_from_text(text):
 {listing}
 
 Message: \"\"\"{text}\"\"\"
-Extract numbers per post key. '4.2k' = 4200, '1.1M' = 1100000. If only one post is listed
-and no key is given, it is P1. Leave out anything not mentioned.
+Extract numbers per post key. '4.2k' = 4200, '1.1M' = 1100000. Match a post by its key, its
+date, its weekday ('yesterday', 'Saturday's video') or its topic. If no post is named, it is P1
+(the newest). Leave out anything not mentioned.
 Return JSON: {{"P1": {{"impressions": 0, "reactions": 0, "comments": 0, "reposts": 0, "saves": 0}}}}""",
                    temperature=0, role="strict", effort="low", max_tokens=800)
     header, rows = _rows()
@@ -334,7 +381,8 @@ def learn():
     from src import sheets
     from src.llm import chat_json
     header, rows = _rows()
-    data = [r for _, r in rows if _num(r.get("impressions"))]
+    data = [r for _, r in rows if _num(r.get("impressions")) or
+            (_num(r.get("reactions")) is not None and _age_days(r) >= 3)]
     if len(data) < 3:
         print(f"  performance: only {len(data)} posts with numbers, need 3+ to learn")
         return None
@@ -348,7 +396,8 @@ def learn():
             "hook_pattern", "written_by", "mom_score"] + METRICS + ["engagement_rate"]
     table = "\n".join(json.dumps({k: r.get(k, "") for k in keep}, ensure_ascii=False) for r in data[-30:])
     out = chat_json("You are a LinkedIn growth analyst. Reply only JSON.", f"""Tanya's published posts
-with their LinkedIn numbers (engagement_rate is weighted: comments x2, reposts and saves x3):
+with their LinkedIn numbers (engagement_rate is weighted: comments x2, reposts and saves x3).
+Some posts only have reactions (read automatically); compare those on reactions:
 {table}
 
 Compare the best and worst posts. What patterns explain the difference? Look at format,
@@ -371,31 +420,20 @@ def morning_refresh(notify=True):
     from src.notify import tg_send
     try:
         header, rows = _rows()
-        api_hits, pending = 0, []
+        hits = 0
         for row_no, rec in rows:
             age = _age_days(rec)
             urn = _urn(rec)
             if not urn or "DRYRUN" in urn or not 1 <= age <= 14:
-                continue
-            if age > 7 and rec.get("impressions"):
-                continue                       # numbers settle after a week
-            nums = fetch_api(urn)
+                continue                       # numbers settle within two weeks
+            nums = fetch_auto(urn, rec)
             if nums:
                 rec.update(nums)
-                nums.update(engagement_rate=engagement_rate(rec), metrics_source="api",
+                src = "api" if "impressions" in nums else (rec.get("metrics_source") or "auto")
+                nums.update(engagement_rate=engagement_rate(rec), metrics_source=src,
                             checked_on=datetime.date.today().isoformat())
-                _write(header, row_no, nums); api_hits += 1
-            elif not rec.get("impressions"):
-                pending.append((row_no, rec))
-        # first weeks: too little data to learn from, so also ask about older posts (newest first)
-        have = sum(1 for _, r in rows if _num(r.get("impressions")))
-        if have < 3 and len(pending) < 5:
-            older = [(n, r) for n, r in rows if _urn(r) and "DRYRUN" not in _urn(r)
-                     and not r.get("impressions") and _age_days(r) > 7 and (n, r) not in pending]
-            pending += list(reversed(older))[:5 - len(pending)]
-        print(f"  performance: {api_hits} posts updated from API, {len(pending)} need numbers")
-        if pending and notify and not pending_request():
-            ask_on_telegram(pending)
+                _write(header, row_no, nums); hits += 1
+        print(f"  performance: {hits} posts refreshed automatically")
         from src import sheets
         before = (sheets.get_learnings() or "").split("\n(based on")[0]
         out = learn()
