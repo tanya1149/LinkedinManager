@@ -288,3 +288,27 @@ def test_polish_drops_needless_emphasis():
     assert out["beats"][0]["visual"]["highlight"] == ""            # an ordinary verb is not emphasis
     assert "**" not in out["beats"][0]["vo"]                       # 'paused' / 'chip' carry no point
     assert out["beats"][1]["vo"].count("**") == 2                  # a number keeps its stress
+
+
+def test_parse_linkedin_exports(tmp_path):
+    import datetime, openpyxl
+    from src.performance import parse_export
+    # creator "TOP POSTS" layout: two side-by-side tables
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "TOP POSTS"
+    ws.append(["Maximum of 50 posts available to include in this list"])
+    ws.append([])
+    ws.append(["Post URL", "Post publish date", "Engagements", None, "Post URL", "Post publish date", "Impressions"])
+    u = "https://www.linkedin.com/feed/update/urn:li:activity:7399000000000000001"
+    ws.append([u, "11/28/2026", 40, None, u, "11/28/2026", 2100])
+    f = tmp_path / "top.xlsx"; wb.save(f)
+    p = parse_export(str(f))["7399000000000000001"]
+    assert p["impressions"] == 2100 and p["date"] == "2026-11-28"
+    # single-post export: label | value rows
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "PERFORMANCE"
+    for r in (["Post URL", u], ["Post Date", datetime.date(2026, 11, 28)], ["Impressions", "2,150"],
+              ["Reactions", 31], ["Comments", 6], ["Reposts", 2], ["Saves", 4]):
+        ws.append(r)
+    f = tmp_path / "one.xlsx"; wb.save(f)
+    p = parse_export(str(f))["7399000000000000001"]
+    assert p == {"url": u, "date": "2026-11-28", "impressions": 2150, "reactions": 31,
+                 "comments": 6, "reposts": 2, "saves": 4}

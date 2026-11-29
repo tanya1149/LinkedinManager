@@ -6,7 +6,8 @@ Every morning job1 calls morning_refresh() BEFORE suggesting topics:
      r_member_postAnalytics permission (LinkedIn "Community Management API" product).
      Until LinkedIn approves that, the call is refused and we fall back to step 2.
   2. Ask on Telegram for the numbers of posts that are 1-7 days old and still empty
-     (you can see them under each post: "View analytics"). Reply in any format.
+     Easiest is LinkedIn's own Analytics export (.xlsx) sent to the bot: parse_export()
+     reads it and fills every post at once. Typed numbers in any format also work.
   3. learn(): compare what did well vs badly (format, playbook, angle type, hook pattern,
      topic, model, day) and write plain-English insights into the sheet's Learnings cell,
      which the idea generator and the strategist already read.
@@ -123,14 +124,16 @@ def ask_on_telegram(pending):
     from src import state
     if not pending:
         return
-    lines = ["📊 Quick check-in: how did these posts do? (LinkedIn → your post → View analytics)\n"]
+    lines = ["📊 Quick check-in: how did these posts do?\n"
+             "Easiest: on LinkedIn open Analytics → Content → Export (Past 28 days) and send me the "
+             ".xlsx file. I'll fill the sheet for every post in one go.\n"]
     req = []
     for k, (row_no, rec) in enumerate(pending[:5], 1):
         key = f"P{k}"
         req.append({"key": key, "row": row_no, "link": rec.get("post_link", ""),
                     "note": rec.get("note", "")[:70]})
         lines.append(f"{key} · {rec.get('date','')} · {rec.get('note','')[:70]}\n   {rec.get('post_link','')}")
-    lines.append("\nReply in any format, e.g. 'P1: 4.2k impressions, 85 reactions, 12 comments, "
+    lines.append("\nOr reply in any format, e.g. 'P1: 4.2k impressions, 85 reactions, 12 comments, "
                  "3 reposts, 9 saves'. Skip what you don't know. Reply 'skip metrics' to ignore.")
     tg_send("\n".join(lines))
     state.save_raw({"id": REQ_ID, "stage": "meta", "posts": req, "asked": time.time()})
@@ -179,6 +182,150 @@ Return JSON: {{"P1": {{"impressions": 0, "reactions": 0, "comments": 0, "reposts
     if left:
         msg += "\nStill missing: " + ", ".join(p["key"] for p in left)
     return msg
+
+
+# ---------------------------------------------------------------- 2b. LinkedIn analytics export (.xlsx)
+# LinkedIn gives personal accounts no analytics API, but its own export has every number.
+# Tanya sends the file to the bot (Analytics -> Content -> Export, or one post's Export)
+# and this fills the Published tab, matching by activity id or by publish date.
+_LABELS = {"impressions": "impressions", "reactions": "reactions", "comments": "comments",
+           "reposts": "reposts", "shares": "reposts", "saves": "saves"}
+
+
+def _label(v):
+    t = re.sub(r"[^a-z ]", "", str(v or "").lower()).strip()
+    if t in ("post url", "url", "post link"):
+        return "url"
+    if "publish date" in t or t in ("post date", "date", "created date"):
+        return "date"
+    return _LABELS.get(t)
+
+
+def _date(v):
+    if isinstance(v, (datetime.date, datetime.datetime)):
+        return (v.date() if isinstance(v, datetime.datetime) else v).isoformat()
+    s = str(v or "").strip()
+    for f in ("%m/%d/%Y", "%Y-%m-%d", "%d/%m/%Y", "%b %d, %Y", "%d %b %Y"):
+        try:
+            return datetime.datetime.strptime(s[:12].strip(), f).date().isoformat()
+        except ValueError:
+            pass
+    return None
+
+
+def _activity(url):
+    m = re.search(r"(?:activity|share|ugcPost)[:-](\d{15,})", str(url or ""))
+    return m.group(1) if m else None
+
+
+def parse_export(path):
+    """{post_key: {"url", "date", metric: n}} from a LinkedIn creator-analytics .xlsx."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    posts = {}
+
+    def add(url, date, metric, val):
+        n = _num(val)
+        if n is None or not (url or date):
+            return
+        key = _activity(url) or url or date
+        p = posts.setdefault(key, {"url": url or "", "date": date})
+        p["date"] = p.get("date") or date
+        if metric:
+            p[metric] = int(n)
+
+    for ws in wb.worksheets:
+        rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        # a) single-post export: "Label | value" pairs
+        kv = {}
+        for r in rows:
+            cells = [c for c in r if c not in (None, "")]
+            if len(cells) >= 2 and _label(cells[0]):
+                kv.setdefault(_label(cells[0]), cells[1])
+        if kv.get("url") and any(k in kv for k in METRICS):
+            for m in METRICS:
+                if m in kv:
+                    add(str(kv["url"]), _date(kv.get("date")), m, kv[m])
+            continue
+        # b) table export (e.g. TOP POSTS): header rows hold one or more "Post URL" groups
+        groups = None
+        for r in rows:
+            labels = [_label(c) for c in r]
+            if "url" in labels:
+                groups = []
+                for i, l in enumerate(labels):
+                    if l == "url":
+                        g = {"url": i}
+                        for j in range(i + 1, min(i + 6, len(labels))):
+                            if labels[j] in (None, "url"):
+                                break
+                            g[labels[j]] = j
+                        groups.append(g)
+                continue
+            if not groups:
+                continue
+            for g in groups:
+                url = r[g["url"]] if g["url"] < len(r) else None
+                if not url or "linkedin" not in str(url):
+                    continue
+                d = _date(r[g["date"]]) if "date" in g and g["date"] < len(r) else None
+                for m in METRICS:
+                    if m in g and g[m] < len(r):
+                        add(str(url), d, m, r[g[m]])
+    return posts
+
+
+def record_from_export(path):
+    """Save the numbers from an export into the Published tab. Returns a Telegram summary."""
+    from src import state
+    posts = parse_export(path)
+    if not posts:
+        return ("I couldn't find post numbers in that file. Send LinkedIn's export: "
+                "Analytics → Content → Export (or a single post → View analytics → Export).")
+    header, rows = _rows()
+    live = [(n, r) for n, r in rows if _urn(r) and "DRYRUN" not in _urn(r)]
+    saved, unmatched = [], 0
+    for p in posts.values():
+        act = _activity(p.get("url"))
+        hit = [(n, r) for n, r in live if act and act in str(r.get("post_link", ""))]
+        if not hit and p.get("date"):
+            same_day = [(n, r) for n, r in live if str(r.get("date", ""))[:10] == p["date"]]
+            hit = same_day if len(same_day) == 1 else []
+        if not hit:
+            unmatched += 1
+            continue
+        row_no, rec = hit[0]
+        upd = {m: p[m] for m in METRICS if m in p}
+        if not upd:
+            continue
+        upd.update(engagement_rate=engagement_rate(dict(rec, **upd)), metrics_source="export",
+                   checked_on=datetime.date.today().isoformat())
+        _write(header, row_no, upd)
+        saved.append((row_no, f"{rec.get('date','')[:10]}: {upd.get('impressions', rec.get('impressions') or '?')} impressions"))
+    # close the open check-in for anything the file just filled
+    req = pending_request()
+    if req and saved:
+        done = {n for n, _ in saved}
+        state.save_raw({"id": REQ_ID, "stage": "meta", "asked": req.get("asked"),
+                        "posts": [q for q in req["posts"] if q["row"] not in done]})
+    if not saved:
+        return f"📊 Read {len(posts)} posts from the file, but none matched a post the bot published."
+    try:
+        learn()
+    except Exception as ex:
+        print(f"  WARN learn after export failed: {ex}")
+    msg = f"📊 Updated {len(saved)} posts from your LinkedIn export:\n" + "\n".join(f"• {t}" for _, t in saved[:10])
+    if unmatched:
+        msg += f"\n({unmatched} other posts in the file weren't made by the bot, so I left them out.)"
+    return msg
+
+
+def download_tg_file(file_id, out_path):
+    tok = config.get("TELEGRAM_BOT_TOKEN")
+    r = requests.get(f"https://api.telegram.org/bot{tok}/getFile", params={"file_id": file_id}, timeout=30).json()
+    data = requests.get(f"https://api.telegram.org/file/bot{tok}/{r['result']['file_path']}", timeout=60).content
+    open(out_path, "wb").write(data)
+    return out_path
 
 
 # ---------------------------------------------------------------- 3. learn

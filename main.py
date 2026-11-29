@@ -155,6 +155,19 @@ def telegram_webhook(request):
             tg_send(f"⚠️ Couldn't take the voice note: {ex}")
         return ("", 200)
 
+    # 1c) LinkedIn analytics export (.xlsx) -> numbers into the Published tab
+    doc = msg.get("document") or {}
+    if str(doc.get("file_name", "")).lower().endswith(".xlsx") and _chat_ok(msg):
+        if _already_processed(update_id):
+            return ("", 200)
+        try:
+            from src import performance
+            path = performance.download_tg_file(doc["file_id"], "/tmp/linkedin_export.xlsx")
+            tg_send(performance.record_from_export(path))
+        except Exception as ex:
+            tg_send(f"⚠️ Couldn't read that export: {ex}")
+        return ("", 200)
+
     # 2) ignore non-text updates and anything not from the owner's chat
     if not text or not _chat_ok(msg):
         return ("", 200)

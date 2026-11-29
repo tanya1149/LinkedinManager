@@ -42,3 +42,4 @@ urllib3==2.7.0
 functions-framework
 trafilatura
 lxml_html_clean
+openpyxl==3.1.5
