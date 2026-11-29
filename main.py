@@ -197,6 +197,20 @@ def telegram_webhook(request):
                 tg_send("🆕 Proposing a fresh topic — back in ~1 min.")
             return ("", 200)
 
+        # /metrics — post numbers whenever Tanya feels like it (nothing ever waits for this).
+        #   "/metrics"                       -> how to
+        #   "/metrics Nvidia poll 3k impressions, 40 comments" -> mapped to the right post
+        #   attach LinkedIn's .xlsx export (any caption)        -> handled above as a document
+        if cmd.startswith(("/metrics", "/stats")):
+            rest = text.split(None, 1)[1] if len(text.split(None, 1)) > 1 else ""
+            if any(ch.isdigit() for ch in rest):
+                from src.performance import record_from_text
+                tg_send(record_from_text(rest))
+            else:
+                from src.performance import summary
+                tg_send(summary())
+            return ("", 200)
+
         # /retry — resume the step that broke, keeping the item, its angle, and its feedback.
         if cmd == "/retry":
             it = current_item()

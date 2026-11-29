@@ -224,8 +224,11 @@ Return JSON: {{"P1": {{"impressions": 0, "reactions": 0, "comments": 0, "reposts
                    checked_on=datetime.date.today().isoformat())
         _write(header, p["row"], upd)
         saved.append(f"{p['key']} ({upd.get('impressions','?')} impressions, {upd.get('engagement_rate','?')}% engagement)")
-    state.save_raw({"id": REQ_ID, "stage": "meta", "posts": left, "asked": req.get("asked")})
+    if req.get("asked"):
+        state.save_raw({"id": REQ_ID, "stage": "meta", "posts": left, "asked": req.get("asked")})
     msg = "📊 Saved: " + "; ".join(saved) if saved else "I couldn't find numbers in that."
+    if saved:
+        msg += _relearn()
     if left:
         msg += "\nStill missing: " + ", ".join(p["key"] for p in left)
     return msg
@@ -357,14 +360,42 @@ def record_from_export(path):
                         "posts": [q for q in req["posts"] if q["row"] not in done]})
     if not saved:
         return f"📊 Read {len(posts)} posts from the file, but none matched a post the bot published."
-    try:
-        learn()
-    except Exception as ex:
-        print(f"  WARN learn after export failed: {ex}")
     msg = f"📊 Updated {len(saved)} posts from your LinkedIn export:\n" + "\n".join(f"• {t}" for _, t in saved[:10])
+    msg += _relearn()
     if unmatched:
         msg += f"\n({unmatched} other posts in the file weren't made by the bot, so I left them out.)"
     return msg
+
+
+def _relearn():
+    """Refresh the learnings right away, so the very next post uses them."""
+    try:
+        out = learn()
+    except Exception as ex:
+        print(f"  WARN learn failed: {ex}")
+        return ""
+    if not out:
+        return "\n\n(Need numbers for 3+ posts before I can draw lessons.)"
+    return ("\n\n🧠 Learnings updated for the next posts:\n✅ " + "\n✅ ".join(out.get("worked", [])[:3]) +
+            "\n❌ " + "\n❌ ".join(out.get("didnt", [])[:2]) +
+            "\n➡️ " + "\n➡️ ".join(out.get("do_next", [])[:3]))
+
+
+def summary():
+    """/metrics with no numbers: what the bot has, and how to add more."""
+    from src import sheets
+    _, rows = _rows()
+    live = [r for _, r in rows if _urn(r) and "DRYRUN" not in _urn(r)]
+    full = sum(1 for r in live if _num(r.get("impressions")))
+    lines = [f"📊 {len(live)} posts tracked: reactions are read automatically every morning; "
+             f"{full} also have impressions.",
+             "", "Add more whenever you like (nothing waits for it):",
+             "• Attach LinkedIn's export: Analytics → Content → Export (.xlsx), send it here",
+             "• Or type: /metrics Nvidia poll 3.2k impressions, 41 comments, 6 reposts"]
+    cur = (sheets.get_learnings() or "").strip()
+    if cur:
+        lines += ["", "🧠 Current learnings:", cur[:900]]
+    return "\n".join(lines)
 
 
 def download_tg_file(file_id, out_path):

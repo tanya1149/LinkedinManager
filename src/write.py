@@ -615,6 +615,14 @@ CRITICAL TIME ANCHOR: The current date is {current_date}. All statistics, market
     # Base format spec FIRST (the default template)...
     user += f"\n{get_format_instructions(fmt)}\n"
     user += f"\nWRITING DIRECTION (from top-performer teardown):\n{for_writing()}\n"
+    try:
+        from src import sheets as _sh
+        learned = (_sh.get_learnings() or "").strip()
+    except Exception:
+        learned = ""
+    if learned:
+        user += ("\nWHAT TANYA'S OWN NUMBERS SAY (apply the DO NEXT points where they fit this post; "
+                 "the playbook and facts rules still win):\n" + learned[:1200] + "\n")
     if angle.get("reader_stakes"):
         user += f"\nReader stakes to make explicit by line 3: {angle['reader_stakes']}\n"
     from src.research import fact_sheet
