@@ -473,9 +473,21 @@ def render_tweet_card(card, mode="A", outpath="data/output/tweet_card.png"):
     paras = [l.strip() for l in str(card.get("text", "")).replace("\\n", "\n").split("\n") if l.strip()]
     words = sum(len(p.split()) for p in paras)
     size, width = (44, 26) if words <= 30 else (38, 30) if words <= 45 else (32, 36)
-    body = "\n\n".join(_wrap(p, width) for p in paras)
-    fig.text(x0, 0.78, body, color=c["text"], fontsize=size, fontfamily=BODY,
-             va="top", linespacing=1.25)
+    # measure, then shrink until the text fits inside the card (30 Nov: a 55-word card
+    # ran off the bottom and LinkedIn showed it cropped)
+    renderer = fig.canvas.get_renderer()
+    t = None
+    for _ in range(14):
+        body = "\n\n".join(_wrap(p, width) for p in paras)
+        if t is not None:
+            t.remove()
+        t = fig.text(x0, 0.78, body, color=c["text"], fontsize=size, fontfamily=BODY,
+                     va="top", linespacing=1.25)
+        bb = t.get_window_extent(renderer=renderer).transformed(fig.transFigure.inverted())
+        if bb.y0 >= 0.05 and bb.x1 <= 0.95:
+            break
+        size = max(18, size - 2)
+        width = int(width * 1.07) + 1 if bb.x1 <= 0.95 else max(16, width - 2)
     fig.savefig(outpath, facecolor=c["bg"]); plt.close(fig)
     return outpath
 
