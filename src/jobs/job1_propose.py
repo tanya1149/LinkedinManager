@@ -14,6 +14,23 @@ from src.notify import send_gate1_set
 COOLDOWN_SECONDS = 120
 
 
+def _login_check():
+    """LinkedIn tokens live 60 days and can't be auto-renewed for personal apps, so: warn 7 days
+    ahead (expiry date kept in the State tab when the token is issued) and alarm if already dead."""
+    from src.notify import tg_send
+    from src.linkedin_client import token_ok
+    try:
+        if not token_ok():
+            tg_send("🔑 LinkedIn login has EXPIRED. Nothing can be posted until it's renewed: ask Claude to renew it.")
+            return
+        meta = state.load_raw("__li_token__") or {}
+        left = (float(meta.get("expires_at") or 0) - time.time()) / 86400
+        if meta.get("expires_at") and left < 7:
+            tg_send(f"🔑 LinkedIn login expires in {max(0, int(left))} day(s). Ask Claude to renew it before then.")
+    except Exception as ex:
+        print(f"  WARN login check: {ex}")
+
+
 def _locked():
     for st in state.INFLIGHT_STAGES:
         if state.list_by_stage(st):
@@ -33,6 +50,12 @@ def run(top_n=5, force_backlog_contains=None):
     if schedule.plan_for() is None and not force_backlog_contains:
         print("job1 SKIPPED — weekend (posting plan is Monday to Friday)")
         return None
+    try:
+        from src.scheduler import _expire_stale
+        _expire_stale()
+    except Exception as ex:
+        print(f"  WARN expire_stale: {ex}")
+    _login_check()
     reason = _locked()
     if reason:
         print(f"job1 SKIPPED — {reason}")

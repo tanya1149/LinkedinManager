@@ -492,6 +492,20 @@ def finish(item_id):
     item = state.load(item_id)
     story = item["story"]
     tmp = tempfile.mkdtemp()
+    if not item.get("voice_file_id"):            # no voice by the deadline: captions-only cut, never skip the day
+        final = f"data/output/{item_id}_final.mp4"
+        render_story(story, final, None, audio_wav=None)
+        fid = blobstore.blob_upload(final, f"videos/{item_id}.mp4")
+        from src import schedule
+        slot = schedule.slot()
+        publish_at = max(time.time() + 10 * 60, slot.timestamp() if slot else 0)
+        deck = {"format": "video", "caption": story["caption"], "playbook": "video-story",
+                "first_comment": story.get("first_comment", ""), "written_by": (item.get("deck") or {}).get("written_by", "")}
+        state.set_stage(item_id, "video_ready", deck=deck, visual_ids=[fid], publish_at=publish_at, waiting=False)
+        tg_video(final, "Captions-only video (no voice note arrived)")
+        tg_send("⏰ Posts automatically at the slot unless you reply 'no'.")
+        shutil.rmtree(tmp, ignore_errors=True)
+        return "silent"
     raw = download_voice(item["voice_file_id"], os.path.join(tmp, "voice.oga"))
     clean = clean_voice(raw, os.path.join(tmp, "clean.wav"))
     words, audio_len = transcribe(clean)

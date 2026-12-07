@@ -31,11 +31,17 @@ def _expire_stale():
               "topic_approved": 20,
               "drafted": 48, "drafted_notified": 48, "scheduled": 48,
               "video_script": 20, "video_ready": 48}
+    today = schedule.now().date()
     for st, hours in limits.items():
         for it in state.list_by_stage(st):
-            if time.time() - float(it.get("updated") or it.get("created") or 0) > hours * 3600:
+            started = float(it.get("script_sent") or it.get("created") or it.get("updated") or 0)
+            old_day = started and datetime.datetime.fromtimestamp(started, schedule.IST).date() < today
+            future = float(it.get("publish_at") or 0) > time.time()
+            if (time.time() - started > hours * 3600 or old_day) and not future:
                 state.set_stage(it["id"], "rejected", expired=True)
                 print(f"  expired stale {st} item {it['id']}")
+                if old_day:
+                    tg_send(f"🧹 #{it['id']} from an earlier day was still waiting ({st}); closed it so today's post can go out.")
 
 
 def tick(trigger, live=True):
@@ -78,6 +84,13 @@ def tick(trigger, live=True):
             trigger("job3", item_id=it["id"], live=live)
             tg_send("⏰ No reply on the video, so it's going live now.")
             return ", ".join(done + [f"publish video {it['id']}"])
+    if now.weekday() == 5 and (now.hour, now.minute) >= (16, 30):
+        for it in state.list_by_stage("video_script"):
+            state.set_stage(it["id"], "voice_received", voice_file_id=None, silent=True, publish_at=None)
+            trigger("job2", item_id=it["id"])
+            tg_send("🎙 No voice note yet, so I'm making the captions-only version for the 18:00 slot. "
+                    "Send a voice note before then and reply 'redo' to use your voice instead.")
+            done.append("silent video")
     for it in state.list_by_stage("video_script"):   # one gentle reminder 4 h after the script
         if not it.get("reminded") and time.time() - float(it.get("script_sent") or it.get("updated") or 0) > 4 * 3600:
             state.set_stage(it["id"], "video_script", reminded=True)

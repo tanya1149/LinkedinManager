@@ -17,6 +17,16 @@ def _headers(json_body=True):
         h["Content-Type"] = "application/json"
     return h
 
+def token_ok():
+    """True if LinkedIn still accepts the access token (they expire every 60 days)."""
+    try:
+        r = requests.get("https://api.linkedin.com/v2/userinfo",
+                         headers={"Authorization": f"Bearer {config.get('LINKEDIN_ACCESS_TOKEN')}"}, timeout=20)
+        return r.status_code != 401
+    except requests.RequestException:
+        return True          # network blip: don't block, the post call will tell
+
+
 def get_person_urn():
     r = requests.get("https://api.linkedin.com/v2/userinfo", headers=_headers(False))
     r.raise_for_status()

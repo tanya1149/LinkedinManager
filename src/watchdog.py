@@ -17,6 +17,11 @@ STUCK_SECONDS = 900   # 15 min in topic_approved/approved => the triggered job l
 MAX_AUTO_RETRIES = 2
 
 
+def _live():
+    import os
+    return (os.environ.get("LIVE_POSTING") or "true").lower() in ("1", "true", "yes", "live")
+
+
 def run():
     """Self-healing: a job that died (item stuck for 15+ min) is re-triggered automatically,
     up to MAX_AUTO_RETRIES times. Only after that does it ask you to step in."""
@@ -29,7 +34,10 @@ def run():
             tries = int(it.get("auto_retries", 0))
             if tries < MAX_AUTO_RETRIES:
                 try:
-                    trigger(job_for[st], item_id=it["id"])
+                    if job_for[st] == "job3":
+                        trigger("job3", item_id=it["id"], live=_live())
+                    else:
+                        trigger(job_for[st], item_id=it["id"])
                     state.set_stage(it["id"], st, auto_retries=tries + 1)
                     tg_send(f"🔁 #{it['id']} looked stuck in {st}; restarted it automatically "
                             f"(attempt {tries + 1}/{MAX_AUTO_RETRIES}).")

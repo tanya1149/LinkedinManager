@@ -28,7 +28,20 @@ def run(item_id, dry_run=True):
                 else "text" if (fmt == "text" or not visuals) else "image")
         print(f"  [DRY] would post format={fmt} as {kind}, caption {len(caption)}ch, "
               f"pages/images={len(visuals)}")
-        urn = "urn:li:share:DRYRUN"
+        # a dry run must never touch the item or the sheet (7 Dec: a dry retry marked a real post 'published')
+        print("  [DRY] nothing posted, item left as it was")
+        return "urn:li:share:DRYRUN"
+    try:
+        from src.linkedin_client import token_ok
+        if not token_ok():
+            from src.notify import tg_send
+            tg_send("🔑 LinkedIn login has EXPIRED, so today's post can't go out. "
+                    "Ask Claude to renew it (takes 2 minutes); the post stays ready and goes out right after.")
+            raise SystemExit("LinkedIn token expired")
+    except ImportError:
+        pass
+    if False:
+        pass
     elif fmt == "poll" and (deck.get("poll") or {}).get("options"):
         from src.linkedin_client import post_poll
         urn = post_poll(caption, deck["poll"]["question"], deck["poll"]["options"])
