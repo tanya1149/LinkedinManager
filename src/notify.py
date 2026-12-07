@@ -158,10 +158,11 @@ def send_gate2(item):
         tg_send("⚠️ No verified sources were found for this post. Check every number before approving.")
     if ids:                                   # portable path: fetch from repo blobstore
         for i, fid in enumerate(ids):
-            tmp = f"data/output/_gate2_{item['id']}_{i}.png"
+            ext = ".mp4" if str(fid).endswith(".mp4") else ".png"
+            tmp = f"data/output/_gate2_{item['id']}_{i}{ext}"
             try:
                 blobstore.blob_download(fid, tmp)
-                tg_photo(tmp)
+                tg_video(tmp, "Video") if ext == ".mp4" else tg_photo(tmp)
             except Exception as ex:
                 tg_send(f"(couldn't fetch visual {i}: {ex})")
     else:                                     # local fallback (dev on your Mac)

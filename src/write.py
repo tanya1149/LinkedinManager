@@ -178,6 +178,12 @@ poll.question: max 140 characters, concrete and loaded with the story's own deta
 ('Same affair, same suspected spy. If Jensen were Jennifer, would Nvidia have called her back?').
 poll.options: 2-4 options, each max 30 characters, real sides people pick (not 'Other'); one may be 'Not sure'.""",
     },
+    "data-race": {
+        "medium": "video",
+        "goal": "reach + watch time (a moving chart people watch to the end and share)",
+        "use_when": "every second Wednesday: a story backed by years of official numbers for 3+ players",
+        "structure": "Handled by src/race_data.py (verified series) and src/race.py (the video).",
+    },
     "video-story": {
         "medium": "video",
         "goal": "reach + watch time (a story people watch to the end, in Tanya's own voice)",

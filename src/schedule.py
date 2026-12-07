@@ -44,6 +44,18 @@ DAY_PLAN[6] = {"time": "11:00", "label": "Poll Sunday",   # slow Sunday-morning 
                "brief": "a controversial but fair question on a hot business/tech/workplace story where reasonable "
                         "people split: a strong stance in the caption, then a poll that makes everyone pick a side"}
 
+# Every second Wednesday (from 9 Dec 2026) the one-picture slot becomes a data-race video.
+RACE_ANCHOR = datetime.date(2026, 12, 9)
+RACE_PLAN = {"time": "11:00", "label": "Data-race Wednesday", "playbooks": ["data-race"],
+             "brief": "a story with a long public data history (market share, sales, users, prices over several years) "
+                      "told as a bar-chart race video; only pick topics where official monthly or yearly numbers exist "
+                      "for 3+ players over 3+ years"}
+
+
+def is_race_day(day):
+    return day.weekday() == 2 and day >= RACE_ANCHOR and ((day - RACE_ANCHOR).days // 7) % 2 == 0
+
+
 AUTO_PICK_AFTER_MIN = 30      # no reply at Gate 1 for 30 min (08:00 -> 08:30): pick #1
 JOB1_AT = "08:00"
 
@@ -54,6 +66,8 @@ def now():
 
 def plan_for(day=None):
     day = day or now().date()
+    if is_race_day(day):
+        return RACE_PLAN
     return DAY_PLAN.get(day.weekday())
 
 

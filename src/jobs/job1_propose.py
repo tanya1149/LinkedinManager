@@ -31,6 +31,25 @@ def _login_check():
         print(f"  WARN login check: {ex}")
 
 
+def _pinned_today():
+    """A post prepared in advance for today (e.g. the 9 Dec SpiceJet race) goes straight to Gate 2."""
+    from src import schedule
+    from src.notify import send_gate2, tg_send
+    today = schedule.now().date().isoformat()
+    pins = (state.load_raw("__pinned__") or {}).get("pins", [])
+    pin = next((p for p in pins if p.get("date") == today and not p.get("used")), None)
+    if not pin:
+        return False
+    item = state.create(pin["angle"])
+    state.set_stage(item["id"], "drafted", deck=pin["deck"], visual_ids=pin["visual_ids"])
+    pin["used"] = item["id"]
+    state.save_raw({"id": "__pinned__", "stage": "meta", "pins": pins})
+    tg_send(f"📌 Today's post was prepared in advance: {pin['angle'].get('headline','')}")
+    send_gate2(state.load(item["id"]))
+    print(f"job1: pinned post {item['id']} for {today}")
+    return True
+
+
 def _locked():
     for st in state.INFLIGHT_STAGES:
         if state.list_by_stage(st):
@@ -56,6 +75,8 @@ def run(top_n=5, force_backlog_contains=None):
     except Exception as ex:
         print(f"  WARN expire_stale: {ex}")
     _login_check()
+    if _pinned_today():
+        return None
     reason = _locked()
     if reason:
         print(f"job1 SKIPPED — {reason}")

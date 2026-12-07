@@ -9,6 +9,30 @@ from src.notify import send_gate2, tg_send
 from src import research
 
 
+def _data_race(item_id, angle):
+    """Build, render and send the data-race video for approval. Returns the item, or None to fall back."""
+    try:
+        from src import race_data, race, blobstore
+        from src.notify import send_gate2
+        from src.write import tidy_caption
+        spec = race_data.build_spec(angle)
+        if not spec:
+            return None
+        out = race.render_race(spec, f"data/output/{item_id}_race.mp4")
+        fid = blobstore.blob_upload(out, f"{item_id}_race.mp4")
+        links = "\n".join(f"• {s['title']}: {s['url']}" for s in spec.get("source_links", []))
+        deck = {"format": "video", "caption": spec.get("caption", ""), "playbook": "data-race",
+                "first_comment": ("Data behind the video:\n" + links) if links else "",
+                "sources": spec.get("source_links", []), "race_spec": {k: v for k, v in spec.items() if k != "caption"}}
+        deck = tidy_caption(deck)
+        state.set_stage(item_id, "drafted", deck=deck, visual_ids=[fid], visual_paths=[out])
+        send_gate2(state.load(item_id))
+        return state.load(item_id)
+    except Exception as ex:
+        print(f"  WARN data race failed: {ex}")
+        return None
+
+
 def build_first_comment(deck, research=None):
     """First comment that belongs to THIS post: the sources behind the facts the post
     actually uses (not every article the research skimmed), plus one lesser-known detail
@@ -76,6 +100,13 @@ def run(item_id):
             print(f"  WARN research failed, writing without a fact sheet: {ex}")
             angle["research"] = {"facts": [], "sources": []}
 
+        if angle.get("playbook") == "data-race":       # every second Wednesday
+            done = _data_race(item_id, angle)
+            if done:
+                return done
+            angle = dict(angle, playbook="one-liner", format="tweet-card")
+            tg_send("ℹ️ Couldn't find enough verified history for a data-race video on this story, "
+                    "so today is a one-picture card instead.")
         if angle.get("playbook") == "video-story":     # Video Saturday: story + script, then wait for her voice
             from src import video_day
             video_day.make_and_send_script(item_id, angle)
