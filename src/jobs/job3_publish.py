@@ -64,10 +64,12 @@ def run(item_id, dry_run=True):
         urn = post_images(caption, visuals)
         
     print(f"  published format={fmt} with {len(visuals)} slide/image(s)")
+    state.set_stage(item_id, "published", post_urn=urn)          # first: a retry can never post twice
     # --------------------------------
 
     # log to Sheet's Published tab (feeds future non-repetition + metrics)
-    sheets.append_published({
+    try:
+      sheets.append_published({
         "post_link": f"https://www.linkedin.com/feed/update/{urn}",
         "date": datetime.date.today().isoformat(),
         "domain": angle.get("domain", ""),
@@ -82,8 +84,9 @@ def run(item_id, dry_run=True):
         "first_line": str(deck.get("caption", "")).split("\n")[0][:120],
         "posted_at": __import__("src.schedule", fromlist=["now"]).now().strftime("%a %H:%M"),
         "auto_approved": "yes" if item.get("auto_approved") else "",
-    })
-    state.set_stage(item_id, "published", post_urn=urn)
+      })
+    except Exception as ex:
+        print(f"  WARN post is live but the Published sheet row failed: {ex}")
     print(f"PUBLISHED {item_id} -> {urn}  (logged to Sheet)")
     if not dry_run:
         from src.notify import tg_send
@@ -106,6 +109,27 @@ def run(item_id, dry_run=True):
     elif deck.get("first_comment"):
         print(f"  [DRY] would add first comment ({len(deck['first_comment'])} chars)")
     return urn
+
+def run_safely(item_id, dry_run=True):
+    """LinkedIn sometimes answers 5xx/429 or drops the connection. Those calls create nothing, so one
+    more try after 30 s is safe; any other error (e.g. 401) fails at once with a clear Telegram note."""
+    import requests as _rq
+    for attempt in (1, 2):
+        try:
+            return run(item_id, dry_run=dry_run)
+        except (_rq.ConnectionError, _rq.Timeout) as ex:
+            err = ex
+        except _rq.HTTPError as ex:
+            code = getattr(ex.response, "status_code", 0)
+            if code not in (429, 500, 502, 503, 504):
+                raise
+            err = ex
+        if (state.load(item_id) or {}).get("stage") != "approved":
+            return None                                   # it went through after all
+        print(f"  LinkedIn hiccup ({err}); retrying in 30 s")
+        time.sleep(30)
+    return run(item_id, dry_run=dry_run)
+
 
 if __name__ == "__main__":
     import sys as _s

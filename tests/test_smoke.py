@@ -330,3 +330,22 @@ def test_poll_sunday_plan_and_fix():
     assert validate(d)
     bad = autofix({"format": "poll", "caption": "c", "poll": {"question": "Q?", "options": ["only one"]}})
     assert bad["format"] == "text"
+
+
+def test_guard_and_publish_order(monkeypatch):
+    import datetime, time
+    from src import scheduler, schedule, state
+    sent, trig, store = [], [], {}
+    monkeypatch.setattr(scheduler, "tg_send", lambda m: sent.append(m))
+    monkeypatch.setattr(state, "load_raw", lambda k: store.get(k))
+    monkeypatch.setattr(state, "save_raw", lambda o: store.__setitem__(o["id"], o))
+    items = {"drafted": [{"id": "d1"}]}
+    monkeypatch.setattr(state, "list_by_stage", lambda st: items.get(st, []))
+    monkeypatch.setattr(state, "set_stage", lambda i, st, **k: None)
+    mon = datetime.datetime(2026, 12, 7, 13, 30, tzinfo=schedule.IST)       # Monday slot 12:30 + 60 min
+    monkeypatch.setattr(schedule, "now", lambda: mon)
+    out = scheduler.guard(lambda *a, **k: trig.append((a, k)), live=True)
+    assert "published the waiting draft" in out and trig and sent
+    assert scheduler.guard(lambda *a, **k: trig.append(a), live=True) is None   # no repeat alarm within 25 min
+    src = open("src/jobs/job3_publish.py").read()
+    assert src.index('state.set_stage(item_id, "published"') < src.index("sheets.append_published")

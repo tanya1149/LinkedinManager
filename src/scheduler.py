@@ -44,6 +44,80 @@ def _expire_stale():
                     tg_send(f"🧹 #{it['id']} from an earlier day was still waiting ({st}); closed it so today's post can go out.")
 
 
+def _posted_today():
+    today = schedule.now().date()
+    for it in state.list_by_stage("published"):
+        ts = float(it.get("updated") or 0)
+        if ts and datetime.datetime.fromtimestamp(ts, schedule.IST).date() == today \
+                and "DRYRUN" not in str(it.get("post_urn", "")):
+            return True
+    return False
+
+
+def guard(trigger, live=True):
+    """Safety net, 45 min after the slot: if nothing is live yet, find out why and recover.
+    Repeats every run (max 4 alarms a day) until the post is out."""
+    now = schedule.now(); slot = schedule.slot()
+    if not slot or now < slot + datetime.timedelta(minutes=45) or now.hour >= 21 or _posted_today():
+        return None
+    today = now.date().isoformat()
+    g = state.load_raw("__guard__") or {}
+    if g.get("day") != today:
+        g = {"id": "__guard__", "stage": "meta", "day": today, "n": 0, "last": 0}
+    if time.time() - float(g.get("last") or 0) < 25 * 60 or int(g.get("n", 0)) >= 4:
+        return None
+    inflight = {st: [it["id"] for it in state.list_by_stage(st)] for st in state.INFLIGHT_STAGES}
+    inflight = {k: v for k, v in inflight.items() if v}
+    action = "none"
+    if not live:
+        action = "LIVE_POSTING is switched off"
+    elif inflight.get("approved"):
+        for iid in inflight["approved"]:
+            trigger("job3", item_id=iid, live=True)
+        action = "re-sent the approved post to LinkedIn"
+    elif any(k in inflight for k in ("drafted", "drafted_notified", "scheduled")):
+        for st in ("scheduled", "drafted", "drafted_notified"):
+            for iid in inflight.get(st, []):
+                state.set_stage(iid, "approved", auto_approved=True)
+                trigger("job3", item_id=iid, live=True)
+        action = "published the waiting draft"
+    elif not inflight:
+        state.save_raw({"id": "__tick_job1__", "stage": "meta", "day": ""})
+        trigger("job1")
+        action = "started today's ideas again; the draft will post as soon as it's ready"
+    else:
+        action = "waiting on: " + ", ".join(inflight)
+    g.update(n=int(g.get("n", 0)) + 1, last=time.time()); state.save_raw(g)
+    tg_send(f"🚨 Today's post ({schedule.plan_for()['label']}, {schedule.plan_for()['time']}) is not live yet.\n"
+            f"In progress: {inflight or 'nothing'}\nWhat I did: {action}.\n"
+            "If this repeats, ask Claude to check the bot.")
+    return f"guard: {action}"
+
+
+def key_check():
+    """Warn 7 days before the GitHub key (GH_PAT, used by the clock and the bot) expires."""
+    import os, requests
+    pat = os.environ.get("GH_PAT")
+    k = state.load_raw("__keycheck__") or {}
+    today = schedule.now().date().isoformat()
+    if not pat or k.get("day") == today:
+        return
+    state.save_raw({"id": "__keycheck__", "stage": "meta", "day": today})
+    try:
+        r = requests.get("https://api.github.com/rate_limit", headers={"Authorization": f"Bearer {pat}"}, timeout=20)
+        if r.status_code == 401:
+            tg_send("🔑 The GitHub key (GH_PAT) has EXPIRED: the posting clock will stop. Ask Claude to renew it.")
+            return
+        exp = r.headers.get("github-authentication-token-expiration")
+        if exp:
+            when = datetime.datetime.strptime(exp[:19], "%Y-%m-%d %H:%M:%S")
+            left = (when - datetime.datetime.utcnow()).days
+            if left <= 7:
+                tg_send(f"🔑 The GitHub key (GH_PAT) expires in {max(0, left)} day(s) ({exp[:10]}). Ask Claude to renew it.")
+    except Exception as ex:
+        print(f"  key check skipped: {ex}")
+
+
 def tick(trigger, live=True):
     from src.telegram_bot import _promote_and_draft
     now = schedule.now()
@@ -113,4 +187,14 @@ def tick(trigger, live=True):
                         "First comment follows in ~90s.")
                 done.append(f"publish {it['id']}")
                 return ", ".join(done)          # one post per day
+    try:
+        gmsg = guard(trigger, live)
+        if gmsg:
+            done.append(gmsg)
+    except Exception as ex:
+        print(f"  guard failed: {ex}")
+    try:
+        key_check()
+    except Exception as ex:
+        print(f"  key check failed: {ex}")
     return ", ".join(done) or "nothing to do"
