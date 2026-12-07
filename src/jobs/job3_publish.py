@@ -111,4 +111,15 @@ if __name__ == "__main__":
     import sys as _s
     iid = _s.argv[1]
     dry = "--live" not in _s.argv
+    if iid == "__check__":              # health check: is the LinkedIn login on GitHub working? posts nothing
+        import requests, config
+        from src.notify import tg_send
+        r = requests.get("https://api.linkedin.com/v2/userinfo",
+                         headers={"Authorization": f"Bearer {config.get('LINKEDIN_ACCESS_TOKEN')}"}, timeout=20)
+        ok = r.status_code == 200
+        name = r.json().get("name", "") if ok else ""
+        msg = (f"✅ LinkedIn login on GitHub works (signed in as {name}). Posting is ready." if ok
+               else f"❌ LinkedIn login on GitHub is NOT working (HTTP {r.status_code}).")
+        print(msg); tg_send(msg)
+        _s.exit(0 if ok else 1)
     run(iid, dry_run=dry)
