@@ -9,3 +9,6 @@ Claude/
 Claude outputs/
 .DS_Store
 data/voices/
+
+# local voice test files (never upload)
+/voice_*.mp3
