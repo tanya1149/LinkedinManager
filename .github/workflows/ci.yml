@@ -3,6 +3,7 @@ name: tests
 # before it can hurt the scheduled jobs. (Render: set Auto-Deploy to "After CI checks pass".)
 on:
   push:
+    paths-ignore: ["visuals/**"]   # the bot's own image/video uploads don't need a test run
   pull_request:
 jobs:
   smoke:
