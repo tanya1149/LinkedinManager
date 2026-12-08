@@ -122,7 +122,8 @@ last. cta: 'Save this for your next ___' + a specific question.""",
         "goal": "comments + reach (people tag friends and answer the question)",
         "use_when": "a fun, trending moment (film, cricket, viral app, festival sale, meme) hides a business lesson",
         "structure": """PLAYBOOK = WITTY TREND (one image + short caption):
-Hook: a playful, catchy line that names the trend (wordplay welcome, never silly or mean).
+Hook (card line 1): the consequence hook (see THE HOOK THAT REACHED 100K), with a playful edge
+where it fits (wordplay welcome, never silly or mean).
 2-3 short spoken lines: the surprising business mechanics behind the fun.
 One line: the lesson, said with a smile (no 'My read:' label).
 End with an EASY question people answer from their own life ('Be honest: how many times
@@ -156,8 +157,8 @@ people can disagree with, not from a quiz.""",
         "goal": "reach + reposts (one sharp line people screenshot and share)",
         "use_when": "one sharp observation, comparison or pattern can be said in under 45 words",
         "structure": """PLAYBOOK = ONE-LINER (a tweet-style card + a very short caption):
-card.text: the whole post in 2-4 short lines, under 45 words, plain spoken English, the
-famous anchor first and the twist last (e.g. 'Tokyo to Kyoto: 2 hours by bullet train.
+card.text: the whole post in 2-4 short lines, under 45 words, plain spoken English. Line 1 is
+the consequence hook (see THE HOOK THAT REACHED 100K); otherwise the famous anchor first and the twist last (e.g. 'Tokyo to Kyoto: 2 hours by bullet train.
 Mumbai to Pune: as long as by car. High-speed rail would change how India travels.').
 Caption: 1-3 short lines: the context line (who/what/where) and one line of why it matters.
 No hashtags needed.""",
@@ -239,6 +240,15 @@ Return JSON in the 'post' object: {{"format":"poll","caption":"<{cap_spec}>",
 
         "tweet-card": f"""Format = TWEET-CARD (a short caption + ONE square image that looks like a bold tweet).
 The card carries the idea; the caption only adds the context line and why it matters.
+THE HOOK THAT REACHED 100K (IDBI card, 4 Dec: 'Even government bank jobs aren't safe.'):
+card line 1 = a SURPRISING CONSEQUENCE for a LARGE group of ordinary Indians, max 12 words.
+- Speak to what people feel: jobs, salary, EMIs, prices, savings, taxes, brands everyone uses.
+- Shape: 'Even X isn't Y anymore.' / 'Your X now depends on Y.' / '<big group> just lost Z.'
+- It must be TRUE and backed by the facts; no exaggeration (a factual slip gets called out).
+- Lines 2-3: the 1-2 facts that prove it. Last line: why it matters to the reader.
+Insider topics (regulation, chips, fund flows) only work when line 1 turns them into this
+kind of consequence for normal people.
+
 Return JSON in the 'post' object: {{"format":"tweet-card","mode":"A or B",
 "caption":"1-3 short lines, max 300 characters",
 "card":{{"topic":"what this is about, 2-5 plain words","text":"2-4 short lines, max 45 words, use \\n between lines"}}}}

@@ -24,14 +24,14 @@ DAY_PLAN = {
         "playbooks": ["teardown"],
         "brief": "a carousel that opens up one company, deal or product layer by layer (built for saves)"},
     2: {"time": "11:00", "label": "One-picture Wednesday",
-        "playbooks": ["one-liner", "one-chart"],
+        "playbooks": ["one-liner", "one-chart"],   # cards first (8 Dec review: cards reach, carousels don't)
         "brief": "ONE picture that tells the whole story at a glance: a bold tweet-style card, or a chart only when one comparison IS the story"},
     3: {"time": "16:30", "label": "Debate Thursday",
         "playbooks": ["contrarian-take", "lateral-take"],
         "brief": "a clear, arguable position that invites people to disagree in the comments"},
     4: {"time": "10:00", "label": "Fun Friday",
-        "playbooks": ["witty-trend", "lateral-take"],
-        "brief": "fun and relatable: a trending moment (film, cricket, viral app, festival sale) and the business lesson inside it, ending with a question"},
+        "playbooks": ["witty-trend", "one-liner"],
+        "brief": "fun and relatable: a trending moment (film, cricket, viral app, festival sale) and the money or job lesson inside it, as a bold card"},
 }
 
 DAY_PLAN[5] = {"time": "18:00", "label": "Video Saturday",   # Buffer 2026: Sat 9 am, then 6 pm; 9 am is too early to record
@@ -52,6 +52,16 @@ RACE_PLAN = {"time": "11:00", "label": "Data-race Wednesday", "playbooks": ["dat
                       "for 3+ players over 3+ years"}
 
 
+# Tuesday: the teardown carousel only every second week (from 8 Dec); the other Tuesdays are a card.
+TEARDOWN_ANCHOR = datetime.date(2026, 12, 8)
+CARD_TUESDAY = {"time": "10:30", "label": "Card Tuesday", "playbooks": ["one-liner", "witty-trend"],
+                "brief": "one bold card: a surprising consequence of a business story for ordinary Indians (jobs, money, prices, brands they use)"}
+
+
+def is_card_tuesday(day):
+    return day.weekday() == 1 and day >= TEARDOWN_ANCHOR and ((day - TEARDOWN_ANCHOR).days // 7) % 2 == 1
+
+
 def is_race_day(day):
     return day.weekday() == 2 and day >= RACE_ANCHOR and ((day - RACE_ANCHOR).days // 7) % 2 == 0
 
@@ -68,6 +78,8 @@ def plan_for(day=None):
     day = day or now().date()
     if is_race_day(day):
         return RACE_PLAN
+    if is_card_tuesday(day):
+        return CARD_TUESDAY
     return DAY_PLAN.get(day.weekday())
 
 

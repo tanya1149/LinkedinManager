@@ -349,3 +349,23 @@ def test_guard_and_publish_order(monkeypatch):
     assert scheduler.guard(lambda *a, **k: trig.append(a), live=True) is None   # no repeat alarm within 25 min
     src = open("src/jobs/job3_publish.py").read()
     assert src.index('state.set_stage(item_id, "published"') < src.index("sheets.append_published")
+
+
+def test_pinned_post_goes_to_gate2(monkeypatch):
+    import datetime
+    from src.jobs import job1_propose as j1
+    from src import state, schedule, notify
+    store = {"__pinned__": {"id": "__pinned__", "pins": [{"date": "2026-12-09", "angle": {"headline": "x"},
+             "deck": {"format": "video", "caption": "c"}, "visual_ids": ["visuals/v.mp4"]}]}}
+    made, staged, sent = {}, [], []
+    monkeypatch.setattr(state, "load_raw", lambda k: store.get(k))
+    monkeypatch.setattr(state, "save_raw", lambda o: store.__setitem__(o["id"], o))
+    monkeypatch.setattr(state, "create", lambda a: made.setdefault("it", {"id": "p1", "angle": a}))
+    monkeypatch.setattr(state, "set_stage", lambda i, st, **k: staged.append((i, st, k)))
+    monkeypatch.setattr(state, "load", lambda i: {"id": i, "deck": {"format": "video"}})
+    monkeypatch.setattr(notify, "send_gate2", lambda it: sent.append(it["id"]))
+    monkeypatch.setattr(notify, "tg_send", lambda m: None)
+    monkeypatch.setattr(schedule, "now", lambda: datetime.datetime(2026, 12, 9, 8, 0, tzinfo=schedule.IST))
+    assert j1._pinned_today() is True
+    assert staged[0][1] == "drafted" and staged[0][2]["visual_ids"] == ["visuals/v.mp4"] and sent == ["p1"]
+    assert store["__pinned__"]["pins"][0]["used"] == "p1" and j1._pinned_today() is False
