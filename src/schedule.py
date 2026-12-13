@@ -108,12 +108,17 @@ def fit(angle, day=None):
     Returns (angle, note). The topic is kept; only the playbook and format change.
     If Tanya asked for a format herself in her feedback, her choice wins."""
     p = plan_for(day)
-    if not p or angle.get("playbook") in p["playbooks"]:
+    if not p:
         return angle, ""
     fb = str(angle.get("extra_direction") or "").lower()
     if any(w in fb for w in FORMAT_WORDS):
         return angle, ""
     from src.write import PLAYBOOKS
+    if angle.get("playbook") in p["playbooks"]:      # right playbook: make sure the format matches it too
+        medium = PLAYBOOKS[angle["playbook"]]["medium"]
+        if angle.get("format") != medium:
+            return dict(angle, format=medium), f"format set to {medium} for {p['label']}"
+        return angle, ""
     new = p["playbooks"][0]
     angle = dict(angle, playbook=new, format=PLAYBOOKS[new]["medium"],
                  original_playbook=angle.get("playbook"))

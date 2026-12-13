@@ -369,3 +369,14 @@ def test_pinned_post_goes_to_gate2(monkeypatch):
     assert j1._pinned_today() is True
     assert staged[0][1] == "drafted" and staged[0][2]["visual_ids"] == ["visuals/v.mp4"] and sent == ["p1"]
     assert store["__pinned__"]["pins"][0]["used"] == "p1" and j1._pinned_today() is False
+
+
+def test_fit_fixes_format_when_playbook_already_matches():
+    import datetime
+    from src import schedule
+    from src.write import resolve_playbook
+    sun = datetime.date(2026, 12, 13)
+    a, note = schedule.fit({"playbook": "poll-take", "format": "text", "headline": "x"}, sun)
+    assert a["format"] == "poll" and resolve_playbook(a) == ("poll-take", "poll")
+    a, _ = schedule.fit({"playbook": "poll-take", "format": "text", "extra_direction": "make it a text post"}, sun)
+    assert a["format"] == "text"                     # her own format request still wins

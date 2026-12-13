@@ -114,7 +114,7 @@ Return JSON with EXACTLY {n} distinct angles:
 "everyone_says":"the obvious take in the coverage","my_read":"the deeper layer Tanya pulls out",
 "anchor":"the famous name or story it opens on, or ''",
 "playbook":"teardown|lateral-take|data-story|framework|contrarian-take|one-chart|one-liner|witty-trend|video-story|poll-take|data-race",
-"format":"text|stat-card|chart|carousel|tweet-card","source_type":"backlog|trend"}}]}}"""
+"format":"text|stat-card|chart|carousel|tweet-card|poll|video","source_type":"backlog|trend"}}]}}"""
 
 
 def _same_story(angle, new_headline):
