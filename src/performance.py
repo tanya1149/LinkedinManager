@@ -431,7 +431,9 @@ with their LinkedIn numbers (engagement_rate is weighted: comments x2, reposts a
 Some posts only have reactions (read automatically); compare those on reactions:
 {table}
 
-Compare the best and worst posts. What patterns explain the difference? Look at format,
+Rank posts by IMPRESSIONS first (reach is the goal: growing followers). Engagement rate on a
+post with under ~3,000 impressions is noise; never recommend a format because a low-reach post
+had a high rate. Compare the highest-reach posts with the rest. What patterns explain the difference? Look at format,
 playbook, angle type (archetype), hook pattern, topic (genre/note), first line, day and posting time.
 Be concrete and honest; say when the sample is too small to be sure.
 Return JSON: {{"worked": ["max 4 bullets"], "didnt": ["max 3 bullets"],
