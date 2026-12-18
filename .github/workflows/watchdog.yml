@@ -3,11 +3,11 @@ on:
   workflow_dispatch:   # triggered by the external cron (cron-job.org), every ~30 min
   schedule:            # BACKUP check, ONCE a day ~50 min after that day's slot (7 runs/week, ~30 min/month):
     - cron: "50 7 * * 1"   # Mon 13:20 IST   if cron-job.org ever stops, this still catches a missed post
-    - cron: "50 5 * * 2"   # Tue 11:20
-    - cron: "20 6 * * 3"   # Wed 11:50
+    - cron: "50 7 * * 2"   # Tue 13:20
+    - cron: "20 8 * * 3"   # Wed 13:50
     - cron: "50 11 * * 4"  # Thu 17:20
     - cron: "20 5 * * 5"   # Fri 10:50
-    - cron: "20 13 * * 6"  # Sat 18:50
+    - cron: "20 6 * * 6"   # Sat 11:50
     - cron: "20 6 * * 0"   # Sun 11:50
 
 jobs:
