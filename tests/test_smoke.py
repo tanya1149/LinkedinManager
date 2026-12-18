@@ -380,3 +380,26 @@ def test_fit_fixes_format_when_playbook_already_matches():
     assert a["format"] == "poll" and resolve_playbook(a) == ("poll-take", "poll")
     a, _ = schedule.fit({"playbook": "poll-take", "format": "text", "extra_direction": "make it a text post"}, sun)
     assert a["format"] == "text"                     # her own format request still wins
+
+
+def test_india_quota_moves_india_story_to_top(monkeypatch):
+    import datetime
+    from src import schedule
+    monkeypatch.setattr(schedule, "india_posts_this_week", lambda day=None: 1)
+    day = datetime.date(2026, 12, 17)    # Thursday
+    ranked = [{"headline": "US story", "playbook": "contrarian-take", "format": "text"},
+              {"headline": "Infosys story", "playbook": "one-liner", "format": "tweet-card", "india_centric": True}]
+    out = schedule.india_quota(ranked, day)
+    assert out[0]["headline"] == "Infosys story" and out[0]["playbook"] == "contrarian-take" and out[0]["format"] == "text"
+    monkeypatch.setattr(schedule, "india_posts_this_week", lambda day=None: 2)
+    assert schedule.india_quota(list(ranked), day)[0]["headline"] == "US story"
+
+
+def test_enforce_format_fixes_only_failing_drafts(monkeypatch):
+    from src import write
+    monkeypatch.setattr(write, "chat_json", lambda *a, **k: {"pass": False, "failed": [2], "post": {"caption": "I think X is wrong. Disagree?"}})
+    d = write.enforce_format({"caption": "analysis", "format": "text"}, {}, "contrarian-take")
+    assert d["caption"].startswith("I think") and d["format"] == "text"
+    monkeypatch.setattr(write, "chat_json", lambda *a, **k: {"pass": True})
+    assert write.enforce_format({"caption": "ok"}, {}, "contrarian-take")["caption"] == "ok"
+    assert write.enforce_format({"caption": "x"}, {}, "teardown")["caption"] == "x"

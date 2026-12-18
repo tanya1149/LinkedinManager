@@ -241,13 +241,14 @@ Return JSON in the 'post' object: {{"format":"poll","caption":"<{cap_spec}>",
         "tweet-card": f"""Format = TWEET-CARD (a short caption + ONE square image that looks like a bold tweet).
 The card carries the idea; the caption only adds the context line and why it matters.
 THE HOOK THAT REACHED 100K (IDBI card, 4 Dec: 'Even government bank jobs aren't safe.'):
-card line 1 = a SURPRISING CONSEQUENCE for a LARGE group of ordinary Indians, max 12 words.
-- Speak to what people feel: jobs, salary, EMIs, prices, savings, taxes, brands everyone uses.
-- Shape: 'Even X isn't Y anymore.' / 'Your X now depends on Y.' / '<big group> just lost Z.'
-- It must be TRUE and backed by the facts; no exaggeration (a factual slip gets called out).
-- Lines 2-3: the 1-2 facts that prove it. Last line: why it matters to the reader.
-Insider topics (regulation, chips, fund flows) only work when line 1 turns them into this
-kind of consequence for normal people.
+card line 1 = the sharpest TRUE takeaway, max 12 words.
+- Use a consequence hook ('Even X isn't Y anymore', 'Your X now depends on Y') ONLY when the story
+  itself shows a REAL, DIRECT effect on that group (IDBI staff, Indian IT workers on H-1B).
+- NEVER invent a link: no 'your EMI', 'your job', 'your salary' on a foreign or unrelated story
+  (19 Dec review: 'Your steel job rides on this coal deal' and 'bets could cost you more than your
+  EMI' read as clickbait and died at 104-775 impressions).
+- When there is no direct effect, lead with the most surprising true fact or contradiction instead.
+- Lines 2-3: the 1-2 facts that prove it. Last line: why it matters.
 
 Return JSON in the 'post' object: {{"format":"tweet-card","mode":"A or B",
 "caption":"1-3 short lines, max 300 characters",
@@ -598,6 +599,58 @@ DRAFT:
     return deck
 
 
+# What each day's format MUST deliver (19 Dec: Thursday 'debates' read like analysis, nobody argued).
+FORMAT_TESTS = {
+    "contrarian-take": [
+        "Line 1 states a popular belief and flips it, or takes a side, about something professionals actually argue about.",
+        "There is ONE clear stance, said plainly in one sentence ('I think X', 'X is wrong').",
+        "It names who would disagree, or the best counter-argument, and answers it.",
+        "The last line invites pushback with a question people can answer by picking a side.",
+        "It reads like an opinion, not an industry analysis or a news summary."],
+    "lateral-take": [
+        "Line 1 makes the unexpected link explicit.",
+        "It takes a clear position on what the link means.",
+        "It ends on a stance or a question people can answer from their own experience."],
+    "poll-take": [
+        "There is a poll with a question that forces a side and 2-4 real options.",
+        "The caption takes a clear side before the poll.",
+        "The caption does not repeat the poll question."],
+    "one-liner": [
+        "card.text has 2-4 short lines and under 45 words.",
+        "Card line 1 is the sharpest TRUE takeaway; any 'your X' consequence is real and direct, never invented.",
+        "The caption names who/what/where in its first line."],
+    "witty-trend": [
+        "Card line 1 is playful but TRUE; any 'your X' consequence is real and direct, never invented.",
+        "card.text is under 45 words.",
+        "It ends with an easy question people answer from their own life."],
+}
+
+
+def enforce_format(deck, angle, playbook):
+    """Check the draft against its format's must-haves; rewrite only what fails (facts unchanged)."""
+    tests = FORMAT_TESTS.get(playbook)
+    if not tests:
+        return deck
+    body = {k: deck.get(k) for k in ("caption", "card", "poll") if deck.get(k)}
+    out = chat_json(system_write(), f"""FORMAT: {playbook}. The draft MUST pass every test:
+""" + "\n".join(f"{i+1}. {t}" for i, t in enumerate(tests)) + f"""
+
+DRAFT (JSON): {json.dumps(body, ensure_ascii=False)}
+
+If every test passes, return {{"pass": true}}.
+Otherwise return {{"pass": false, "failed": [test numbers], "post": {{same keys as the draft, fixed}}}}.
+Keep every fact and number exactly; change only wording and structure; keep the caption under 900 characters.""",
+                    temperature=0.3, role="strict", effort="medium", max_tokens=2500)
+    if not isinstance(out, dict) or out.get("pass") or not isinstance(out.get("post"), dict):
+        return deck
+    fixed = dict(deck)
+    for k, v in out["post"].items():
+        if k in body and v:
+            fixed[k] = v
+    fixed.setdefault("_quality_notes", []).append(f"format check fixed tests {out.get('failed')}")
+    return fixed
+
+
 def write_post(angle):
     playbook, fmt = resolve_playbook(angle)
 
@@ -708,6 +761,7 @@ EXPECTED JSON SCHEMA:
         deck = guarded("house style", tidy_caption, deck)
         deck = guarded("tighten", _tighten, deck, angle)
     deck = guarded("number check", _repair_unverified_numbers, deck, angle, fmt)
+    deck = guarded("format check", enforce_format, deck, angle, playbook)  # the day's format must-haves
     deck = guarded("context", ctx.ensure, deck, brief, chat_json)          # last word: subject must be clear
     deck = guarded("house style", tidy_caption, deck)
     for issue in style_issues(deck):

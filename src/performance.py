@@ -431,16 +431,19 @@ with their LinkedIn numbers (engagement_rate is weighted: comments x2, reposts a
 Some posts only have reactions (read automatically); compare those on reactions:
 {table}
 
-Rank posts by IMPRESSIONS first (reach is the goal: growing followers). Engagement rate on a
-post with under ~3,000 impressions is noise; never recommend a format because a low-reach post
-had a high rate. Compare the highest-reach posts with the rest. What patterns explain the difference? Look at format,
-playbook, angle type (archetype), hook pattern, topic (genre/note), first line, day and posting time.
-Be concrete and honest; say when the sample is too small to be sure.
-Return JSON: {{"worked": ["max 4 bullets"], "didnt": ["max 3 bullets"],
-"do_next": ["max 3 specific instructions for the next posts"]}}""",
+Judge reach by IMPRESSIONS (engagement rate on a post under ~3,000 impressions is noise).
+Every format stays in the weekly plan (cards, text, carousels, videos, polls), so do NOT tell her to
+drop or prefer a format. Instead explain what made posts win or lose WITHIN each format: topic,
+India relevance, first line, angle, specificity, day/time. Give each format practical advice on how
+its next post can reach more people. Be concrete and honest; say when a format has too few posts.
+Return JSON: {{"worked": ["max 4 bullets about topics, hooks and angles"],
+"didnt": ["max 3 bullets about topics, hooks and angles"],
+"by_format": {{"card": "1-2 lines", "text": "1-2 lines", "carousel": "1-2 lines", "video": "1-2 lines", "poll": "1-2 lines"}},
+"do_next": ["max 3 specific instructions that work for any format"]}}""",
                    temperature=0.2, role="strict", effort="low", max_tokens=1500)
     text = ("WHAT WORKED: " + " | ".join(out.get("worked", [])) +
             "\nWHAT DIDN'T: " + " | ".join(out.get("didnt", [])) +
+            "\nHOW EACH FORMAT WINS: " + " | ".join(f"{k}: {v}" for k, v in (out.get("by_format") or {}).items()) +
             "\nDO NEXT: " + " | ".join(out.get("do_next", [])) +
             f"\n(based on {len(data)} posts, updated {datetime.date.today().isoformat()})")
     sheets.update_learnings(text)

@@ -114,7 +114,11 @@ Return JSON with EXACTLY {n} distinct angles:
 "everyone_says":"the obvious take in the coverage","my_read":"the deeper layer Tanya pulls out",
 "anchor":"the famous name or story it opens on, or ''",
 "playbook":"teardown|lateral-take|data-story|framework|contrarian-take|one-chart|one-liner|witty-trend|video-story|poll-take|data-race",
-"format":"text|stat-card|chart|carousel|tweet-card|poll|video","source_type":"backlog|trend"}}]}}"""
+"format":"text|stat-card|chart|carousel|tweet-card|poll|video","source_type":"backlog|trend",
+"india_centric":true|false}}]}}
+india_centric = true only if an Indian company, an Indian regulator/policy, or Indian workers or
+consumers are at the CENTRE of the story (not a foreign story with an Indian angle bolted on).
+Include at least 2 india_centric angles every time, even if they are not the week's top news."""
 
 
 def _same_story(angle, new_headline):
@@ -257,7 +261,7 @@ Return JSON: {{"picks":[{{"i":0,"why_for_you":"...","rotation":"...","priority":
         if a not in ranked:
             ranked.append(a)
     from src import schedule
-    return schedule.order_for_today(ranked[:n])   # the plan is enforced in code, not just asked for
+    return schedule.india_quota(schedule.order_for_today(ranked[:n]))   # the plan is enforced in code, not just asked for
 
 
 def decide(trends=None, recent_themes=None, last_genre=None,

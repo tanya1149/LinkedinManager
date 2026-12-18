@@ -28,7 +28,9 @@ DAY_PLAN = {
         "brief": "ONE picture that tells the whole story at a glance: a bold tweet-style card, or a chart only when one comparison IS the story"},
     3: {"time": "16:30", "label": "Debate Thursday",
         "playbooks": ["contrarian-take", "lateral-take"],
-        "brief": "a clear, arguable position that invites people to disagree in the comments"},
+        "brief": "a topic Indian professionals GENUINELY split on (careers, pay, promotions, work culture, money decisions, "
+                 "company strategy everyone has an opinion on): take one clear side that a smart person could argue against; "
+                 "not a niche industry analysis"},
     4: {"time": "10:00", "label": "Fun Friday",
         "playbooks": ["witty-trend", "one-liner"],
         "brief": "fun and relatable: a trending moment (film, cricket, viral app, festival sale) and the money or job lesson inside it, as a bold card"},
@@ -123,6 +125,41 @@ def fit(angle, day=None):
     angle = dict(angle, playbook=new, format=PLAYBOOKS[new]["medium"],
                  original_playbook=angle.get("playbook"))
     return angle, f"written as a {new} ({PLAYBOOKS[new]['medium']}) to fit {p['label']}"
+
+
+INDIA_PER_WEEK = 2
+
+
+def india_posts_this_week(day=None):
+    from src import state
+    day = day or now().date()
+    monday = day - datetime.timedelta(days=day.weekday())
+    n = 0
+    for it in state.list_by_stage("published"):
+        ts = float(it.get("updated") or 0)
+        d = datetime.datetime.fromtimestamp(ts, IST).date() if ts else None
+        if d and monday <= d <= day and (it.get("angle") or {}).get("india_centric"):
+            n += 1
+    return n
+
+
+def india_quota(ranked, day=None):
+    """At least INDIA_PER_WEEK India-centric posts a week (Indian company, policy or workers at
+    the centre), even when they are not the top news. Until the quota is met, #1 is India-centric."""
+    if not ranked or ranked[0].get("india_centric"):
+        return ranked
+    try:
+        if india_posts_this_week(day) >= INDIA_PER_WEEK:
+            return ranked
+    except Exception as ex:
+        print(f"  india quota check skipped: {ex}")
+        return ranked
+    idx = next((i for i, a in enumerate(ranked) if a.get("india_centric")), None)
+    if idx is None:
+        return ranked
+    pick, _ = fit(ranked.pop(idx), day)
+    pick["rotation"] = (pick.get("rotation") or "") + " · India story (2 a week)"
+    return [pick] + ranked
 
 
 def order_for_today(ranked, day=None):
