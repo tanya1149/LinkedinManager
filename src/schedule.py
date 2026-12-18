@@ -20,12 +20,15 @@ DAY_PLAN = {
     0: {"time": "12:30", "label": "Witty Monday",
         "playbooks": ["witty-trend", "one-liner"],
         "brief": "a light, witty take on something trending, anchored on a name everyone knows; a tweet-style card; end with a question people answer from their own life"},
-    1: {"time": "10:30", "label": "Teardown Tuesday",
+    1: {"time": "12:30", "label": "Teardown Tuesday",      # timing test from 22 Dec (was 10:30, weak every week)
         "playbooks": ["teardown"],
-        "brief": "a carousel that opens up one company, deal or product layer by layer (built for saves)"},
-    2: {"time": "11:00", "label": "One-picture Wednesday",
-        "playbooks": ["one-liner", "one-chart"],   # cards first (8 Dec review: cards reach, carousels don't)
-        "brief": "ONE picture that tells the whole story at a glance: a bold tweet-style card, or a chart only when one comparison IS the story"},
+        "brief": "a CAREER & MONEY teardown carousel: open up one Indian company's or brand's move layer by layer and show "
+                 "what it means for its employees, customers or investors (pay, jobs, prices, savings); built for saves"},
+    2: {"time": "13:00", "label": "Number Wednesday",       # timing test from 23 Dec (was 11:00, weak every week)
+        "playbooks": ["one-liner", "one-chart"],
+        "brief": "THE NUMBER OF THE WEEK: one striking, verified number from this week's news that Indian professionals "
+                 "feel (salaries, layoffs, prices, EMIs, savings, a big brand's money), put next to a comparison that makes it "
+                 "land; a bold card, or a chart only when one comparison IS the story"},
     3: {"time": "16:30", "label": "Debate Thursday",
         "playbooks": ["contrarian-take", "lateral-take"],
         "brief": "a topic Indian professionals GENUINELY split on (careers, pay, promotions, work culture, money decisions, "
@@ -36,7 +39,7 @@ DAY_PLAN = {
         "brief": "fun and relatable: a trending moment (film, cricket, viral app, festival sale) and the money or job lesson inside it, as a bold card"},
 }
 
-DAY_PLAN[5] = {"time": "18:00", "label": "Video Saturday",   # Buffer 2026: Sat 9 am, then 6 pm; 9 am is too early to record
+DAY_PLAN[5] = {"time": "11:00", "label": "Video Saturday",   # timing test from 26 Dec (was 18:00); voice note by 10:30
                "playbooks": ["video-story"],
                "brief": "an animated infographic video that TELLS a story with one striking comparison or trend, "
                         "voiced by Tanya: a known name or belief, the twist shown in data, why, what it means for you"}
@@ -48,7 +51,7 @@ DAY_PLAN[6] = {"time": "11:00", "label": "Poll Sunday",   # slow Sunday-morning 
 
 # Every second Wednesday (from 9 Dec 2026) the one-picture slot becomes a data-race video.
 RACE_ANCHOR = datetime.date(2026, 12, 9)
-RACE_PLAN = {"time": "11:00", "label": "Data-race Wednesday", "playbooks": ["data-race"],
+RACE_PLAN = {"time": "13:00", "label": "Data-race Wednesday", "playbooks": ["data-race"],
              "brief": "a story with a long public data history (market share, sales, users, prices over several years) "
                       "told as a bar-chart race video; only pick topics where official monthly or yearly numbers exist "
                       "for 3+ players over 3+ years"}
@@ -56,8 +59,9 @@ RACE_PLAN = {"time": "11:00", "label": "Data-race Wednesday", "playbooks": ["dat
 
 # Tuesday: the teardown carousel only every second week (from 8 Dec); the other Tuesdays are a card.
 TEARDOWN_ANCHOR = datetime.date(2026, 12, 8)
-CARD_TUESDAY = {"time": "10:30", "label": "Card Tuesday", "playbooks": ["one-liner", "witty-trend"],
-                "brief": "one bold card: a surprising consequence of a business story for ordinary Indians (jobs, money, prices, brands they use)"}
+CARD_TUESDAY = {"time": "12:30", "label": "Card Tuesday", "playbooks": ["one-liner", "witty-trend"],
+                "brief": "one bold card on careers and money: the sharpest true takeaway of a business story for Indian "
+                         "professionals (jobs, pay, prices, brands they use)"}
 
 
 def is_card_tuesday(day):
@@ -82,6 +86,8 @@ def plan_for(day=None):
         return RACE_PLAN
     if is_card_tuesday(day):
         return CARD_TUESDAY
+    if day.weekday() == 5 and day < datetime.date(2026, 12, 26):     # timing test starts after this Saturday
+        return dict(DAY_PLAN[5], time="18:00")
     return DAY_PLAN.get(day.weekday())
 
 

@@ -108,14 +108,15 @@ last. cta: 'Save this for your next ___' + a specific question.""",
         "medium": "carousel",
         "goal": "saves + 'never thought of it this way' comments",
         "use_when": "one company, product, deal or trend can be opened up layer by layer",
-        "structure": """PLAYBOOK = TEARDOWN ('let's open this up'), 6-8 slides:
-1. cover: the surprising claim; kicker = the company or topic (never just 'TEARDOWN'); subtitle says what happened in plain words.
-2. content 'What everyone sees': the surface story in plain words (the news, ONE slide only).
-3-5. one content slide per layer underneath, each going deeper:
-     how it really works -> who pays and who earns -> what has to stay true for it to work.
-     Use a 'stat' with a 'compare' wherever a real number proves the layer.
-6. content 'What most coverage misses': Tanya's conclusion (2-3 bullets).
-7. cta: a landing line that takes a stance + 'Save this'.""",
+        "structure": """PLAYBOOK = CAREER & MONEY TEARDOWN ('let's open this up'), 6-7 slides, max 25 words per slide:
+1. cover = the feed thumbnail, so it must work ALONE like a bold card: the sharpest true claim in max 10 words,
+   kicker = the company or brand (never just 'TEARDOWN'), subtitle = what happened in plain words.
+2. 'What everyone sees': the surface story (ONE slide).
+3-5. one layer per slide, each through the eyes of people affected: what changes for employees (pay, roles,
+     promotions), for customers (prices, choice) or for investors (returns). Use a 'stat' with a 'compare'
+     wherever a real number proves the layer.
+6. 'What most coverage misses': Tanya's conclusion in 2 bullets.
+7. cta: one line that takes a stance + a question people answer from their own career, + 'Save this'.""",
     },
     "witty-trend": {
         "medium": "tweet-card",
@@ -607,6 +608,11 @@ FORMAT_TESTS = {
         "It names who would disagree, or the best counter-argument, and answers it.",
         "The last line invites pushback with a question people can answer by picking a side.",
         "It reads like an opinion, not an industry analysis or a news summary."],
+    "teardown": [
+        "The cover slide works alone as a bold claim of max 10 words and names the company or brand.",
+        "Every content slide has at most 25 words.",
+        "At least two slides say what changes for employees, customers or investors.",
+        "The last slide takes a stance and asks a question people answer from their own career."],
     "lateral-take": [
         "Line 1 makes the unexpected link explicit.",
         "It takes a clear position on what the link means.",
@@ -617,6 +623,7 @@ FORMAT_TESTS = {
         "The caption does not repeat the poll question."],
     "one-liner": [
         "card.text has 2-4 short lines and under 45 words.",
+        "On a Number Wednesday the card is built around ONE verified number plus a comparison that makes it land.",
         "Card line 1 is the sharpest TRUE takeaway; any 'your X' consequence is real and direct, never invented.",
         "The caption names who/what/where in its first line."],
     "witty-trend": [
@@ -631,7 +638,7 @@ def enforce_format(deck, angle, playbook):
     tests = FORMAT_TESTS.get(playbook)
     if not tests:
         return deck
-    body = {k: deck.get(k) for k in ("caption", "card", "poll") if deck.get(k)}
+    body = {k: deck.get(k) for k in ("caption", "card", "poll", "slides") if deck.get(k)}
     out = chat_json(system_write(), f"""FORMAT: {playbook}. The draft MUST pass every test:
 """ + "\n".join(f"{i+1}. {t}" for i, t in enumerate(tests)) + f"""
 

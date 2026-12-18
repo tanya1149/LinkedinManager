@@ -158,11 +158,12 @@ def tick(trigger, live=True):
             trigger("job3", item_id=it["id"], live=live)
             tg_send("⏰ No reply on the video, so it's going live now.")
             return ", ".join(done + [f"publish video {it['id']}"])
-    if now.weekday() == 5 and (now.hour, now.minute) >= (16, 30):
+    sat_slot = schedule.slot() if now.weekday() == 5 else None
+    if sat_slot and now >= sat_slot - datetime.timedelta(minutes=30):
         for it in state.list_by_stage("video_script"):
             state.set_stage(it["id"], "voice_received", voice_file_id=None, silent=True, publish_at=None)
             trigger("job2", item_id=it["id"])
-            tg_send("🎙 No voice note yet, so I'm making the captions-only version for the 18:00 slot. "
+            tg_send("🎙 No voice note yet, so I'm making the captions-only version for today's slot. "
                     "Send a voice note before then and reply 'redo' to use your voice instead.")
             done.append("silent video")
     for it in state.list_by_stage("video_script"):   # one gentle reminder 4 h after the script
