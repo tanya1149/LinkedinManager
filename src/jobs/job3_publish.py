@@ -81,6 +81,7 @@ def run(item_id, dry_run=True):
         "hook_pattern": (deck.get("hook") or {}).get("pattern", ""),
         "written_by": deck.get("written_by", ""),
         "mom_score": (deck.get("mom_test") or {}).get("score", ""),
+        "panel_score": (deck.get("panel") or {}).get("score", ""),
         "first_line": str(deck.get("caption", "")).split("\n")[0][:120],
         "posted_at": __import__("src.schedule", fromlist=["now"]).now().strftime("%a %H:%M"),
         "auto_approved": "yes" if item.get("auto_approved") else "",

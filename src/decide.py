@@ -261,7 +261,9 @@ Return JSON: {{"picks":[{{"i":0,"why_for_you":"...","rotation":"...","priority":
         if a not in ranked:
             ranked.append(a)
     from src import schedule
-    return schedule.india_quota(schedule.order_for_today(ranked[:n]))   # the plan is enforced in code, not just asked for
+    from src import panel
+    ranked = panel.rank_topics(ranked[:max(n, 5)])[:n]     # 4 real-reader personas re-rank the topics
+    return schedule.india_quota(schedule.order_for_today(ranked))   # the plan is enforced in code, not just asked for
 
 
 def decide(trends=None, recent_themes=None, last_genre=None,

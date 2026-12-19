@@ -769,6 +769,9 @@ EXPECTED JSON SCHEMA:
         deck = guarded("tighten", _tighten, deck, angle)
     deck = guarded("number check", _repair_unverified_numbers, deck, angle, fmt)
     deck = guarded("format check", enforce_format, deck, angle, playbook)  # the day's format must-haves
+    if not angle.get("safe_mode"):
+        from src import panel
+        deck = guarded("reader panel", panel.gate, deck, angle)           # would real readers stop and read?
     deck = guarded("context", ctx.ensure, deck, brief, chat_json)          # last word: subject must be clear
     deck = guarded("house style", tidy_caption, deck)
     for issue in style_issues(deck):

@@ -20,7 +20,7 @@ import config
 
 METRICS = ["impressions", "reactions", "comments", "reposts", "saves"]
 EXTRA_COLS = ["playbook", "archetype", "genre", "hook_pattern", "written_by", "mom_score",
-              "first_line", "posted_at", "auto_approved", "metrics_source", "checked_on"]
+              "panel_score", "first_line", "posted_at", "auto_approved", "metrics_source", "checked_on"]
 REQ_ID = "__metrics_req__"
 
 

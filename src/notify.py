@@ -141,7 +141,11 @@ def send_gate2(item):
         tg_send(f"🧭 CONTEXT CHECK {'✅' if ok else '⚠️'}: is it clear what this is about?\n"
                 f"Topic: {cx.get('topic','')}\nStory: {cx.get('context_line','')}"
                 + ("" if cx.get("checked") == "clear" else f"\n({cx.get('checked')})"))
-    mt = deck.get("mom_test") or {}
+    pn = deck.get("panel") or {}
+    if pn:
+        tg_send(f"👥 READER PANEL: {pn.get('score')}/100 {'✅ hooked' if pn.get('passed') else '⚠️ weak'}"
+                + "".join(f"\n• {k}: {v}" for k, v in (pn.get("notes") or {}).items()), silent=True)
+    mt = {} if pn else (deck.get("mom_test") or {})
     if mt:
         verdict = "✅ passes" if mt.get("score", 0) >= 75 else "⚠️ still hard to read"
         tg_send(f"👩 MOM TEST: {mt.get('score')}/100 {verdict}"

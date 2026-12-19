@@ -448,3 +448,27 @@ def test_comment_reply_handle_routes(monkeypatch):
     cr.set_enabled(False)
     email3 = dict(email2, html="commentUrn=urn%3Ali%3Acomment%3A%28activity%3A1%2C4%29")
     assert "off" in cr.handle(email3)
+
+
+def test_panel_gate_and_rank(monkeypatch):
+    from src import panel
+    monkeypatch.setattr(panel, "anchors", lambda: "")
+    calls = []
+    def fake_chat(user):
+        calls.append(user)
+        if "TOPICS:" in user:
+            return {"topics": [{"i": 0, "scores": {"Arjun": 2, "Meera": 2, "Rohan": 3, "Sunita": 1}},
+                               {"i": 1, "scores": {"Arjun": 9, "Meera": 8, "Rohan": 7, "Sunita": 8}}]}
+        good = "Wipro" in user
+        v = 9 if good else 3
+        return {"readers": [{"name": n, "stop": v, "finish": v, "act": v, "confused": False, "note": "x"}
+                            for n, _ in panel.PERSONAS], "fix": "lead with the stake"}
+    monkeypatch.setattr(panel, "_chat", fake_chat)
+    r = panel.rank_topics([{"headline": "Pacers promo codes"}, {"headline": "Wipro hires outsiders"}])
+    assert [a["headline"] for a in r] == ["Wipro hires outsiders"]
+    import src.write as W
+    monkeypatch.setattr(W, "chat_json", lambda *a, **k: {"post": {"caption": "Wipro's hires are a confession."}})
+    d = panel.gate({"caption": "Polymarket and the Pacers.", "format": "text"})
+    assert d["caption"].startswith("Wipro") and d["panel"]["passed"]
+    d2 = panel.gate({"caption": "Wipro story", "format": "text"})
+    assert d2["panel"]["score"] == 90 and d2["caption"] == "Wipro story"
