@@ -141,7 +141,7 @@ def telegram_webhook(request):
             except Exception:
                 pass
             return ("error", 200)
-    print("🚨 ALERT: Webhook was triggered by a message!", flush=True)
+    print("webhook: Telegram message received", flush=True)
     # 1) authenticate: only Telegram knows the secret_token we set via setWebhook
     if request.headers.get(SECRET_HEADER) != config.get("TELEGRAM_WEBHOOK_SECRET"):
         return ("forbidden", 403)

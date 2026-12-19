@@ -429,7 +429,7 @@ def test_comment_reply_handle_routes(monkeypatch):
     monkeypatch.setattr(state, "save_raw", lambda o: store.__setitem__(o["id"], o))
     monkeypatch.setattr(state, "list_by_stage", lambda st: [])
     import src.notify as n
-    monkeypatch.setattr(n, "tg_send", lambda m: sent.append(m))
+    monkeypatch.setattr(n, "tg_send", lambda m, silent=False: sent.append(m))
     monkeypatch.setattr(cr, "reply_to", lambda cid, t: posted.append(t) or "urn:li:comment:(x,1)")
     email = {"subject": "Asha Rao commented on your post",
              "body": "Asha Rao commented on your post\nLoved this take!\nReply",
@@ -441,6 +441,10 @@ def test_comment_reply_handle_routes(monkeypatch):
                   body="Ravi K commented on your post\nThis is wrong.\nReply")
     monkeypatch.setattr(cr, "decide", lambda c, p="", r=(): {"category": "ASK", "why": "disagreement"})
     assert cr.handle(email2).startswith("ask") and "not auto-replied" in sent[-1]
+    email4 = dict(email2, html="commentUrn=urn%3Ali%3Acomment%3A%28activity%3A1%2C5%29", subject="Meera J commented on your post",
+                  body="Meera J commented on your post\nI see it differently, AI will cut these roles first.\nReply")
+    monkeypatch.setattr(cr, "decide", lambda c, p="", r=(): {"category": "ACK", "reply": "Appreciate you pushing on this, Meera, the AI angle deserves its own post."})
+    assert cr.handle(email4) == "replied"
     cr.set_enabled(False)
     email3 = dict(email2, html="commentUrn=urn%3Ali%3Acomment%3A%28activity%3A1%2C4%29")
     assert "off" in cr.handle(email3)

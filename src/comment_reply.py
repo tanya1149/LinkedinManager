@@ -60,10 +60,15 @@ def _comment_text(body, name):
 # ---------------------------------------------------------------- 2+3. sort and write
 RULES = """You reply to comments on Tanya Gupta's LinkedIn posts, as Tanya. Decide first:
 SAFE = praise, agreement, a personal experience, a simple opinion, a simple question answerable from the post.
+ACK  = a civil disagreement, a counter-point, mild criticism or a different view (no insults).
 SKIP = spam, links, promotion, sales pitch, job ask, only tags/emoji/'#cfbr'/'interesting', one or two words.
-ASK  = disagreement, criticism, sarcasm, anger, abuse, politics, religion, caste, gender debates, personal
-       hardship (layoff, health, money trouble), requests for facts, numbers, advice or predictions, or anything unsure.
-For SAFE only, write ONE warm, specific sentence (max 20 words) that responds to what they actually said.
+ASK  = only these: insults, abuse, threats or hate; politics, religion, caste or gender debates; personal hardship
+       (layoff, health, money trouble); a request for facts, numbers, advice or predictions; claims about a named person.
+For SAFE: ONE warm, specific sentence (max 20 words) that responds to what they actually said.
+For ACK: ONE gracious sentence (max 20 words) that thanks them for the perspective and names the idea they raised,
+  WITHOUT agreeing or disagreeing on facts and WITHOUT a counter-argument (e.g. 'Fair challenge, Ravi, the export-control
+  angle is a real limit I should have called out.' is NOT allowed (it concedes); 'Appreciate you pushing on this, Ravi,
+  the AI angle deserves its own post.' IS allowed).
 Never add a fact, number, link, promise, advice, opinion beyond the post, or any name except the commenter's first name.
 No hashtags, no 'Thanks for sharing', no emojis except at most one. Sound like a person, not a brand."""
 
@@ -73,17 +78,17 @@ def decide(comment, post_text="", recent=()):
     out = chat_json(RULES + "\nReply only JSON.", f"""POST (what Tanya wrote): {post_text[:1500]}
 COMMENT by {comment.get('name') or 'someone'}: \"\"\"{comment.get('text','')}\"\"\"
 Replies already used recently (do not repeat their wording): {list(recent)[-8:]}
-Return JSON: {{"category": "SAFE|SKIP|ASK", "why": "short", "reply": "only if SAFE"}}""",
+Return JSON: {{"category": "SAFE|ACK|SKIP|ASK", "why": "short", "reply": "only if SAFE or ACK"}}""",
                     temperature=0.5, role="strict", effort="low", max_tokens=400)
     if not isinstance(out, dict):
         return {"category": "ASK", "why": "no answer from the AI"}
     cat = str(out.get("category", "ASK")).upper()
     reply = str(out.get("reply") or "").strip()
-    if cat == "SAFE":
+    if cat in ("SAFE", "ACK"):
         problem = check_reply(reply, comment)
         if problem:
             return {"category": "ASK", "why": f"reply failed the safety check ({problem})", "reply": reply}
-    return {"category": cat if cat in ("SAFE", "SKIP", "ASK") else "ASK", "why": out.get("why", ""), "reply": reply}
+    return {"category": cat if cat in ("SAFE", "ACK", "SKIP", "ASK") else "ASK", "why": out.get("why", ""), "reply": reply}
 
 
 COMMON = set("""i i'm i've i'd i'll india indian absolutely agree agreed glad love loved so that that's this thank thanks
@@ -204,15 +209,15 @@ def handle(email):
     if d["category"] == "SKIP":
         m["done"].append({"cid": cid, "t": time.time(), "result": "skip"}); _save(m)
         return f"skip: {d.get('why','')}"
-    if d["category"] != "SAFE":
+    if d["category"] not in ("SAFE", "ACK"):
         return ask(d.get("why") or "needs your judgement")
     rid = reply_to(cid, d["reply"])
     m["done"].append({"cid": cid, "t": time.time(), "result": "replied", "day": today, "post": c["post_urn"],
                       "name": name, "reply_id": str(rid or "")})
     m["recent"].append(d["reply"]); m["last"] = {"cid": cid, "rid": str(rid or "")}
     _save(m)
-    tg_send(f"↩️ Auto-replied to {name}:\n“{c['text'][:200]}”\n→ {d['reply']}\n\n(Reply 'undo' to delete it, "
-            "'/autoreply off' to stop.)")
+    tg_send(f"↩️ Auto-replied to {name}:\n“{c['text'][:200]}”\n→ {d['reply']}\n\n(No action needed. 'undo' deletes it, "
+            "'/autoreply off' stops auto-replies.)", silent=True)
     return "replied"
 
 

@@ -18,9 +18,9 @@ REJECT = {"no", "n", "reject", "skip", "kill", "drop"}
 
 
 # ---- telegram I/O ----
-def tg_send(text):
+def tg_send(text, silent=False):
     response = requests.post(API("sendMessage"),
-                  json={"chat_id": CHAT(), "text": text}, timeout=30)
+                  json={"chat_id": CHAT(), "text": text, "disable_notification": bool(silent)}, timeout=30)
     print(f"Telegram API Response: {response.text}", flush=True)
 
 def tg_html(text):
