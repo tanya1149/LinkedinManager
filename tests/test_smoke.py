@@ -403,3 +403,44 @@ def test_enforce_format_fixes_only_failing_drafts(monkeypatch):
     monkeypatch.setattr(write, "chat_json", lambda *a, **k: {"pass": True})
     assert write.enforce_format({"caption": "ok"}, {}, "contrarian-take")["caption"] == "ok"
     assert write.enforce_format({"caption": "x"}, {}, "teardown")["caption"] == "x"
+
+
+def test_comment_reply_parse_and_safety():
+    from src import comment_reply as cr
+    html_body = ('<a href="https://www.linkedin.com/feed/update/urn:li:activity:7537751077987819521?'
+                 'commentUrn=urn%3Ali%3Acomment%3A%28activity%3A7537751077987819521%2C7537769448737398784%29">View</a>')
+    body = "Saharsh Anand commented on your post\nSo true, India is the real innovation hub now.\nReply\nView comment"
+    c = cr.parse_email("Saharsh Anand commented on your post", body, html_body)
+    assert c["comment_urn"] == "urn:li:comment:(urn:li:activity:7537751077987819521,7537769448737398784)"
+    assert c["post_urn"] == "urn:li:activity:7537751077987819521" and c["name"] == "Saharsh Anand"
+    assert "innovation hub" in c["text"]
+    ok = {"name": "Saharsh Anand"}
+    assert cr.check_reply("Glad it landed, Saharsh, the shift is real and early.", ok) == ""
+    assert cr.check_reply("Check https://x.com", ok)
+    assert cr.check_reply("Infosys will win this, Saharsh.", ok)                # names someone else
+    assert cr.check_reply("Up 40% this year.", ok)                              # numbers never
+    assert cr.check_reply(" ".join(["word"] * 25), ok)                          # too long
+
+
+def test_comment_reply_handle_routes(monkeypatch):
+    from src import comment_reply as cr, state
+    store, sent, posted = {}, [], []
+    monkeypatch.setattr(state, "load_raw", lambda k: store.get(k))
+    monkeypatch.setattr(state, "save_raw", lambda o: store.__setitem__(o["id"], o))
+    monkeypatch.setattr(state, "list_by_stage", lambda st: [])
+    import src.notify as n
+    monkeypatch.setattr(n, "tg_send", lambda m: sent.append(m))
+    monkeypatch.setattr(cr, "reply_to", lambda cid, t: posted.append(t) or "urn:li:comment:(x,1)")
+    email = {"subject": "Asha Rao commented on your post",
+             "body": "Asha Rao commented on your post\nLoved this take!\nReply",
+             "html": "commentUrn=urn%3Ali%3Acomment%3A%28activity%3A1%2C2%29"}
+    monkeypatch.setattr(cr, "decide", lambda c, p="", r=(): {"category": "SAFE", "reply": "Thank you Asha, glad it resonated."})
+    assert cr.handle(email) == "replied" and posted and "Auto-replied" in sent[-1]
+    assert cr.handle(email) == "already handled"
+    email2 = dict(email, html="commentUrn=urn%3Ali%3Acomment%3A%28activity%3A1%2C3%29", subject="Ravi K commented on your post",
+                  body="Ravi K commented on your post\nThis is wrong.\nReply")
+    monkeypatch.setattr(cr, "decide", lambda c, p="", r=(): {"category": "ASK", "why": "disagreement"})
+    assert cr.handle(email2).startswith("ask") and "not auto-replied" in sent[-1]
+    cr.set_enabled(False)
+    email3 = dict(email2, html="commentUrn=urn%3Ali%3Acomment%3A%28activity%3A1%2C4%29")
+    assert "off" in cr.handle(email3)

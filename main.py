@@ -126,6 +126,21 @@ def telegram_webhook(request):
         except Exception as ex:
             print(f"tick failed: {ex}", flush=True)
             return (f"tick error: {ex}", 200)
+    # LinkedIn comment emails, forwarded by the Apps Script watcher in Tanya's inbox
+    if request.args.get("comment") is not None:
+        secret = config.get("COMMENT_HOOK_SECRET")
+        if not secret or request.headers.get("X-Comment-Secret") != secret:
+            return ("forbidden", 403)
+        try:
+            from src.comment_reply import handle
+            return (handle(request.get_json(silent=True) or {}), 200)
+        except Exception as ex:
+            print(f"comment hook failed: {ex}", flush=True)
+            try:
+                tg_send(f"⚠️ Auto-reply failed on a new comment: {str(ex)[:150]}")
+            except Exception:
+                pass
+            return ("error", 200)
     print("🚨 ALERT: Webhook was triggered by a message!", flush=True)
     # 1) authenticate: only Telegram knows the secret_token we set via setWebhook
     if request.headers.get(SECRET_HEADER) != config.get("TELEGRAM_WEBHOOK_SECRET"):
@@ -195,6 +210,16 @@ def telegram_webhook(request):
             else:
                 trigger("job1")
                 tg_send("🆕 Proposing a fresh topic — back in ~1 min.")
+            return ("", 200)
+
+        # /autoreply on|off, and 'undo' for the last automatic comment reply
+        if cmd.startswith("/autoreply"):
+            from src.comment_reply import set_enabled
+            tg_send(set_enabled("off" not in cmd))
+            return ("", 200)
+        if cmd in ("undo", "/undo"):
+            from src.comment_reply import undo_last
+            tg_send(undo_last())
             return ("", 200)
 
         # /metrics — post numbers whenever Tanya feels like it (nothing ever waits for this).
