@@ -701,6 +701,12 @@ CRITICAL TIME ANCHOR: The current date is {current_date}. All statistics, market
                  "the playbook and facts rules still win):\n" + learned[:1200] + "\n")
     if angle.get("reader_stakes"):
         user += f"\nReader stakes to make explicit by line 3: {angle['reader_stakes']}\n"
+    from src.hooks import KIT as _KIT
+    user += "\n" + _KIT
+    if angle.get("who_feels_it"):
+        user += f"\nWho feels it (say it by line 3): {angle['who_feels_it']}\n"
+    if angle.get("shocking_truth"):
+        user += f"Shocking truth to land early: {angle['shocking_truth']}\n"
     from src.research import fact_sheet
     user += f"\n{fact_sheet(angle.get('research'))}\n"
     if playbook:

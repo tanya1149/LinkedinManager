@@ -105,12 +105,16 @@ DO NOT REPEAT these recent post themes (reject overlapping core claims):
 
 WHAT WORKED RECENTLY (bias toward this): {learnings or "(no data yet)"}
 
+{__import__('src.hooks', fromlist=['KIT']).KIT}
+
 Return JSON with EXACTLY {n} distinct angles:
 {{"angles":[{{"headline":"the claim, max 14 words","archetype":"<one>","genre":"<one>",
 "treatment":"<one>","hook_type":"hot-take|math-chain|equation-bust|numbers-first",
 "theme_signature":"6-8 words","why_now":"the real headline this is anchored in",
 "data_hook":"the specific public number/fact the angle rests on (with source)",
-"reader_stakes":"what changes for the reader","search_terms":["entity","keyword"],
+"reader_stakes":"what changes for the reader",
+"who_feels_it":"the ordinary person who feels this (employee, fresher, startup hire, customer), never a company",
+"shocking_truth":"the one true, specific fact that makes people go 'wait, what?'","search_terms":["entity","keyword"],
 "everyone_says":"the obvious take in the coverage","my_read":"the deeper layer Tanya pulls out",
 "anchor":"the famous name or story it opens on, or ''",
 "playbook":"teardown|lateral-take|data-story|framework|contrarian-take|one-chart|one-liner|witty-trend|video-story|poll-take|data-race",
@@ -262,7 +266,11 @@ Return JSON: {{"picks":[{{"i":0,"why_for_you":"...","rotation":"...","priority":
             ranked.append(a)
     from src import schedule
     from src import panel
-    ranked = panel.rank_topics(ranked[:max(n, 5)])[:n]     # 4 real-reader personas re-rank the topics
+    try:
+        ranked = panel.sharpen(ranked[:max(n, 5)])[:n]       # best angle per story, scored by the reader panel
+    except Exception as ex:
+        print(f"  panel: angle sharpening skipped ({ex})")
+        ranked = panel.rank_topics(ranked[:max(n, 5)])[:n]
     return schedule.india_quota(schedule.order_for_today(ranked))   # the plan is enforced in code, not just asked for
 
 

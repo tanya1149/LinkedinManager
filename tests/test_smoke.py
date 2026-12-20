@@ -457,12 +457,14 @@ def test_panel_gate_and_rank(monkeypatch):
     def fake_chat(user):
         calls.append(user)
         if "TOPICS:" in user:
-            return {"topics": [{"i": 0, "scores": {"Arjun": 2, "Meera": 2, "Rohan": 3, "Sunita": 1}},
-                               {"i": 1, "scores": {"Arjun": 9, "Meera": 8, "Rohan": 7, "Sunita": 8}}]}
+            hi = [i for i, l in enumerate(user.split("TOPICS:")[1].splitlines()) if "Wipro" in l or "promotion" in l]
+            return {"topics": [{"i": i, "scores": {n: (8 if any(("%d." % i) in l and ("Wipro" in l or "promotion" in l)
+                                for l in user.splitlines()) else 2) for n, _, _ in panel.PERSONAS}}
+                               for i in range(6)]}
         good = "Wipro" in user
         v = 9 if good else 3
         return {"readers": [{"name": n, "stop": v, "finish": v, "act": v, "confused": False, "note": "x"}
-                            for n, _ in panel.PERSONAS], "fix": "lead with the stake"}
+                            for n, _, _ in panel.PERSONAS], "fix": "lead with the stake"}
     monkeypatch.setattr(panel, "_chat", fake_chat)
     r = panel.rank_topics([{"headline": "Pacers promo codes"}, {"headline": "Wipro hires outsiders"}])
     assert [a["headline"] for a in r] == ["Wipro hires outsiders"]
@@ -472,3 +474,21 @@ def test_panel_gate_and_rank(monkeypatch):
     assert d["caption"].startswith("Wipro") and d["panel"]["passed"]
     d2 = panel.gate({"caption": "Wipro story", "format": "text"})
     assert d2["panel"]["score"] == 90 and d2["caption"] == "Wipro story"
+
+
+def test_panel_sharpen_picks_people_angle(monkeypatch):
+    from src import panel
+    import src.write as W
+    monkeypatch.setattr(panel, "anchors", lambda: "")
+    def fake(system, user, **k):
+        if "STORIES:" in user:
+            return {"angles": [{"i": 0, "headline": "Wipro's own managers just lost the promotion race",
+                                "who_feels_it": "Wipro employees waiting for promotion", "shocking_truth": "x"},
+                               {"i": 1, "headline": "Promo codes are the new casino", "who_feels_it": "fans"}]}
+        return {}
+    monkeypatch.setattr(W, "chat_json", fake)
+    monkeypatch.setattr(panel, "_chat", lambda user: {"topics": [
+        {"i": i, "scores": {n: (8 if "promotion" in l else 2) for n, _, _ in panel.PERSONAS}}
+        for i, l in enumerate([x for x in user.split("TOPICS:")[1].splitlines() if x.strip()])]})
+    out = panel.sharpen([{"headline": "Wipro hires outsiders", "why_now": "w"}, {"headline": "Pacers promo codes"}])
+    assert out[0]["headline"].startswith("Wipro's own managers") and len(out) == 1
