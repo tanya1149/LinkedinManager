@@ -492,3 +492,21 @@ def test_panel_sharpen_picks_people_angle(monkeypatch):
         for i, l in enumerate([x for x in user.split("TOPICS:")[1].splitlines() if x.strip()])]})
     out = panel.sharpen([{"headline": "Wipro hires outsiders", "why_now": "w"}, {"headline": "Pacers promo codes"}])
     assert out[0]["headline"].startswith("Wipro's own managers") and len(out) == 1
+
+
+def test_panel_opening_only_fix(monkeypatch):
+    from src import panel
+    import src.write as W
+    monkeypatch.setattr(panel, "anchors", lambda: "")
+    sizes = []
+    def fake_write(system, user, **k):
+        sizes.append(k.get("max_tokens"))
+        return {"opening": "Wipro's own managers just lost the promotion race.\nHere is why.\nIf you're in IT, read on."}
+    monkeypatch.setattr(W, "chat_json", fake_write)
+    def fake_chat(user):
+        v = 9 if "promotion race" in user else 3
+        return {"readers": [{"name": n, "stop": v, "finish": 6, "act": v} for n, _, _ in panel.PERSONAS], "fix": "hook"}
+    monkeypatch.setattr(panel, "_chat", fake_chat)
+    d = panel.gate({"caption": "Wipro hired outsiders.\nRevenue fell.\nMore.\nBody line stays.", "format": "text"})
+    assert d["caption"].startswith("Wipro's own managers") and d["caption"].endswith("Body line stays.")
+    assert sizes == [600]

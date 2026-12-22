@@ -707,6 +707,11 @@ CRITICAL TIME ANCHOR: The current date is {current_date}. All statistics, market
         user += f"\nWho feels it (say it by line 3): {angle['who_feels_it']}\n"
     if angle.get("shocking_truth"):
         user += f"Shocking truth to land early: {angle['shocking_truth']}\n"
+    rb = angle.get("reader_brief") or {}
+    if rb:
+        user += ("\nREADER PANEL BRIEF (your real audience read this topic before you write; obey it):\n"
+                 f"- They will only care if the post shows: {rb.get('needs','')}\n"
+                 f"- They scroll past if: {rb.get('avoid','')}\n")
     from src.research import fact_sheet
     user += f"\n{fact_sheet(angle.get('research'))}\n"
     if playbook:

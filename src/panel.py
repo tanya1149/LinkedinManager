@@ -86,7 +86,9 @@ around a company instead of people, or a foreign story with no link to their lif
 TOPICS:
 {lines}
 
-Return {{"topics":[{{"i":0,"scores":{{"Arjun":0,"Kavya":0,"Priya":0,"Rohan":0,"Meera":0}},"why":"one line"}}]}}""")
+Return {{"topics":[{{"i":0,"scores":{{"Arjun":0,"Kavya":0,"Priya":0,"Rohan":0,"Meera":0}},"why":"one line",
+"needs":"what the post MUST show for these readers to care (the person, the surprise, the question), one line",
+"avoid":"what would make them scroll past, one line"}}]}}""")
     res = [None] * len(cands)
     for t in (out or {}).get("topics", []):
         i, sc = t.get("i"), t.get("scores") or {}
@@ -94,6 +96,8 @@ Return {{"topics":[{{"i":0,"scores":{{"Arjun":0,"Kavya":0,"Priya":0,"Rohan":0,"M
         if isinstance(i, int) and 0 <= i < len(cands) and avg is not None:
             res[i] = round(10 * avg)
             cands[i]["panel_topic"] = {"score": res[i], "why": t.get("why", "")}
+            if t.get("needs") or t.get("avoid"):
+                cands[i]["reader_brief"] = {"needs": str(t.get("needs", ""))[:200], "avoid": str(t.get("avoid", ""))[:200]}
     return res
 
 
@@ -202,7 +206,9 @@ Return {{"readers":[{{"name":"Arjun","stop":0,"finish":0,"act":0,"confused":fals
     confused = [r.get("name") for r in rs if r.get("confused")]
     checks = (out or {}).get("checks") or {}
     missing = [k for k in ("hook", "people", "surprise") if checks.get(k) is False]
+    avg = lambda k: _weighted({r.get("name"): num(r, k) for r in rs}) or 0
     return {"score": score, "passed": score >= PASS_SCORE and len(confused) <= 1 and not missing,
+            "stop": round(avg("stop"), 1), "finish": round(avg("finish"), 1),
             "missing": missing,
             "confused": confused, "notes": {r.get("name"): str(r.get("note", ""))[:140] for r in rs},
             "fix": str((out or {}).get("fix", ""))[:300]}
@@ -217,6 +223,12 @@ def gate(deck, angle=None):
         return deck
     from src import write
     body = _body(deck)
+    # Readers who don't stop, or who stop and finish but miss the hook/people/surprise, have an OPENING
+    # problem: fix only lines 1-3 (small, cheap). A full rewrite only when they stop but don't finish.
+    if first.get("stop", 0) < 5 or first.get("finish", 0) >= 5:
+        new = _fix_opening(deck, first)
+        if new is not None:
+            return _keep_better(deck, new, first)
     out = write.chat_json(write.system_write(), f"""Four real readers read this draft and were not hooked (score {first['score']}/100).
 What they said: {json.dumps(first['notes'], ensure_ascii=False)}
 Most important fix: {first['fix']}
@@ -239,6 +251,39 @@ Return {{"post": {{same keys as the draft}}}}""", temperature=0.6, role="creativ
     for k, v in new.items():
         if k in body and v:
             cand[k] = v
+    return _keep_better(deck, cand, first)
+
+
+def _fix_opening(deck, first):
+    """Rewrite only what the feed shows: the first three caption lines and the card's top line."""
+    from src import write
+    cap = str(deck.get("caption", ""))
+    lines = cap.split("\n")
+    head, rest = "\n".join(lines[:3]), "\n".join(lines[3:])
+    card = deck.get("card") if isinstance(deck.get("card"), dict) else None
+    out = write.chat_json(write.system_write(), f"""Readers scrolled past this post's opening (score {first['score']}/100).
+What they said: {json.dumps(first['notes'], ensure_ascii=False)}
+Missing: {', '.join(first.get('missing') or []) or 'nothing'}. Most important fix: {first['fix']}
+
+{__import__('src.hooks', fromlist=['KIT']).KIT}
+
+OPENING (first 3 lines): {head}
+{('CARD TOP LINE: ' + str(card.get('headline') or '')) if card else ''}
+REST OF THE POST (do not change, for context only): {rest[:1200]}
+
+Rewrite ONLY the opening{' and the card top line' if card else ''}. Keep every fact and number; never invent a link to
+the reader's EMI, job or salary. Return {{"opening": "3 short lines"{', "card_headline": "max 12 words"' if card else ''}}}""",
+        temperature=0.6, role="creative", max_tokens=600)
+    op = (out or {}).get("opening")
+    if not isinstance(op, str) or not op.strip():
+        return None
+    cand = dict(deck, caption=op.strip() + ("\n" + rest if rest else ""))
+    if card and (out or {}).get("card_headline"):
+        cand["card"] = dict(card, headline=str(out["card_headline"]).strip())
+    return cand
+
+
+def _keep_better(deck, cand, first):
     second = review(cand)
     print(f"  panel after rewrite: {second['score']}/100")
     if second["score"] > first["score"]:
