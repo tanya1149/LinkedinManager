@@ -426,10 +426,21 @@ def learn():
     keep = ["date", "weekday", "posted_at", "note", "first_line", "format", "playbook", "archetype", "genre",
             "hook_pattern", "written_by", "mom_score"] + METRICS + ["engagement_rate"]
     table = "\n".join(json.dumps({k: r.get(k, "") for k in keep}, ensure_ascii=False) for r in data[-30:])
+    # 23 Dec: the model once called an 813-view post a winner. Rank in code, so the facts are fixed.
+    ranked = sorted([r for r in data[-30:] if _num(r.get("impressions"))],
+                    key=lambda r: _num(r["impressions"]), reverse=True)
+    line = lambda r: f'- {int(_num(r["impressions"])):,} views | {r.get("format")} | {(r.get("first_line") or r.get("note") or "")[:110]}'
+    facts = ("TOP POSTS BY VIEWS (these are the winners, no others):\n" + "\n".join(line(r) for r in ranked[:5]) +
+             "\nBOTTOM POSTS BY VIEWS (these are the losers):\n" + "\n".join(line(r) for r in ranked[-6:])) if len(ranked) >= 8 else ""
     out = chat_json("You are a LinkedIn growth analyst. Reply only JSON.", f"""Tanya's published posts
 with their LinkedIn numbers (engagement_rate is weighted: comments x2, reposts and saves x3).
 Some posts only have reactions (read automatically); compare those on reactions:
 {table}
+
+{facts}
+Only call a post a winner if it is in the TOP list; only call it a loser if it is in the BOTTOM list.
+Explain the gap with the hooks lens: line 1 hook, whether ordinary people (employees, freshers, startup
+staff) clearly feel it, and whether there was a real surprise.
 
 Judge reach by IMPRESSIONS (engagement rate on a post under ~3,000 impressions is noise).
 Every format stays in the weekly plan (cards, text, carousels, videos, polls), so do NOT tell her to
