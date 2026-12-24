@@ -42,6 +42,14 @@ def anchors():
             txt = ("REAL RESULTS on this account (calibrate to these):\nWorked best:\n" +
                    "\n".join(show(r) for r in data[:4]) + "\nFlopped:\n" +
                    "\n".join(show(r) for r in data[-4:]))
+        try:                                    # this week's market winners and losers (weekly recap)
+            from src.weekly_recap import latest
+            rec = latest()
+            if rec.get("anchors_top"):
+                txt += ("\nTHIS WEEK IN THE NICHE (other creators):\nWorked:\n- " + "\n- ".join(rec["anchors_top"]) +
+                        "\nFlopped:\n- " + "\n- ".join(rec.get("anchors_bottom") or []))
+        except Exception:
+            pass
     except Exception as ex:
         print(f"  panel: no anchors this time ({str(ex)[:80]})")
         _cache.update(t=time.time() - 3300)          # try again in ~5 minutes

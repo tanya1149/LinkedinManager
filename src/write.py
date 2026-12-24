@@ -714,6 +714,13 @@ CRITICAL TIME ANCHOR: The current date is {current_date}. All statistics, market
         learned = (_sh.get_learnings() or "").strip()
     except Exception:
         learned = ""
+    try:
+        from src.weekly_recap import for_writer
+        recap = for_writer()
+    except Exception:
+        recap = ""
+    if recap:
+        user += "\n" + recap + "\n"
     if learned:
         user += ("\nWHAT TANYA'S OWN NUMBERS SAY (apply the DO NEXT points where they fit this post; "
                  "the playbook and facts rules still win):\n" + learned[:1200] + "\n")

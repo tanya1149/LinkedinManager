@@ -539,3 +539,44 @@ def test_topic_quota(monkeypatch):
     monkeypatch.setattr(schedule, "fit", lambda a, day=None: (a, ""))
     r = schedule.topic_quota([{"headline": "Apple", "on_topic": False}, {"headline": "TCS hikes", "on_topic": True}])
     assert r[0]["headline"] == "TCS hikes"
+
+
+def test_weekly_recap_build_and_writer_text(monkeypatch):
+    import datetime
+    from src import weekly_recap as W
+    from src import state
+    import src.llm as llm
+    saved = {}
+    monkeypatch.setattr(W, "own_posts", lambda days=7: [{"date": "2026-12-21", "first_line": "SDE hiring", "impressions": 5097}])
+    mk = lambda t, l, c=0: {"content": t, "linkedinUrl": "u" + t[:5], "author": {"name": "A" if l > 50 else "B", "linkedinUrl": "a" if l > 50 else "b"},
+                            "engagement": {"likes": l, "comments": c, "shares": 0}}
+    items = [mk(f"Post {i}: " + ("I quit after a 6% hike. " * 10), 500 + i, 40) for i in range(6)] + \
+            [mk(f"Note {i}: " + ("GCC count rises. #GCC #India #Jobs " * 8), 3 + i) for i in range(6)] + \
+            [mk("We're hiring! Apply now " * 10, 900)]
+    calls = []
+    def fake_apify(payload, timeout=280):
+        calls.append(payload)
+        return items if "authorUrls" not in payload else items[:4] + items[6:8]
+    monkeypatch.setattr(W, "_apify", fake_apify)
+    monkeypatch.setattr(llm, "chat_json", lambda *a, **k: {"do_next_week": ["Lead with the reader's own pay"], "hooks_working": ["self-question"],
+                                                          "her_week": "ok", "angles_working": [], "style_failing": ["hashtag walls"]})
+    monkeypatch.setattr(state, "save_raw", lambda r: saved.update(r) or r)
+    monkeypatch.setattr(state, "load_raw", lambda i: saved if i == W.RECAP_ID else None)
+    W._cache.clear(); W._cache["allow_test"] = True
+    assert W.due()
+    rec = W.build()
+    assert rec["market_n"] == 12 and not any("hiring" in x for x in rec["anchors_top"])     # job ads dropped
+    assert calls[0]["postedLimit"] == "week" and "authorUrls" in calls[1]
+    txt = W.for_writer()
+    assert "Lead with the reader's own pay" in txt and "hashtag walls" in txt
+    assert not W.due()                                                                       # once per week
+    f = W.features("I think this is wrong.\n• point\n#a #b\nWould you?")
+    assert f["first_person_per_100w"] > 0 and f["bullets"] == 1 and f["hashtags"] == 2 and f["ends_with_question"]
+    W._cache.clear()
+
+
+def test_weekly_recap_without_token_uses_own_posts(monkeypatch):
+    from src import weekly_recap as W
+    import config
+    monkeypatch.setattr(config, "get", lambda k, d=None: None if k == "APIFY_TOKEN" else d)
+    assert W.market_posts() is None

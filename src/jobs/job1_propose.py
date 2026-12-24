@@ -66,6 +66,12 @@ def run(top_n=5, force_backlog_contains=None):
     from src.performance import morning_refresh
     from src import schedule
     morning_refresh()
+    try:                                   # once a week: learn from this week's market before picking topics
+        from src import weekly_recap
+        if weekly_recap.due():
+            weekly_recap.run()
+    except Exception as ex:
+        print(f"  WARN weekly recap skipped: {ex}")
     if schedule.plan_for() is None and not force_backlog_contains:
         print("job1 SKIPPED — weekend (posting plan is Monday to Friday)")
         return None

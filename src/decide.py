@@ -104,6 +104,7 @@ DO NOT REPEAT these recent post themes (reject overlapping core claims):
 {theme_block}
 
 WHAT WORKED RECENTLY (bias toward this): {learnings or "(no data yet)"}
+{__import__('src.weekly_recap', fromlist=['for_writer']).for_writer(700)}
 
 {__import__('src.hooks', fromlist=['KIT']).KIT}
 MAIN TOPIC (about 80% of posts): {__import__('src.schedule', fromlist=['MAIN_TOPIC']).MAIN_TOPIC}.
