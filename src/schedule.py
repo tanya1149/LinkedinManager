@@ -39,15 +39,18 @@ DAY_PLAN = {
         "brief": "fun and relatable: a trending moment (film, cricket, viral app, festival sale) and the money or job lesson inside it, as a bold card"},
 }
 
-DAY_PLAN[5] = {"time": "11:00", "label": "Video Saturday",   # timing test from 26 Dec (was 18:00); voice note by 10:30
-               "playbooks": ["video-story"],
-               "brief": "an animated infographic video that TELLS a story with one striking comparison or trend, "
-                        "voiced by Tanya: a known name or belief, the twist shown in data, why, what it means for you"}
+# 24 Dec 2026: polls and voice videos dropped (Algorithm Insights 2026 + her own numbers: videos 281-1,853
+# views, poll 52). Weekends are now first-person opinion posts on the main topic.
+DAY_PLAN[5] = {"time": "11:00", "label": "Story Saturday",
+               "playbooks": ["contrarian-take", "lateral-take"],
+               "brief": "a weekend read: one real person or group from this week's news about Indian tech careers or money "
+                        "(a laid-off engineer, a fresher's offer, a founder's shutdown), told as a short story, then Tanya's "
+                        "own stance on it in first person and what most people miss"}
 
-DAY_PLAN[6] = {"time": "11:00", "label": "Poll Sunday",   # slow Sunday-morning scrolling; a poll runs all week
-               "playbooks": ["poll-take"],
-               "brief": "a controversial but fair question on a hot business/tech/workplace story where reasonable "
-                        "people split: a strong stance in the caption, then a poll that makes everyone pick a side"}
+DAY_PLAN[6] = {"time": "11:00", "label": "Money Sunday",
+               "playbooks": ["one-liner", "contrarian-take"],
+               "brief": "salaried people's own money: take-home pay vs CTC, hikes, appraisals, tax, severance, notice "
+                        "periods, ESOPs, rent, EMIs; one sharp true takeaway with the maths shown, and Tanya's stance"}
 
 # Every second Wednesday (from 9 Dec 2026) the one-picture slot becomes a data-race video.
 RACE_ANCHOR = datetime.date(2026, 12, 9)
@@ -134,6 +137,42 @@ def fit(angle, day=None):
 
 
 INDIA_PER_WEEK = 2
+
+
+MAIN_TOPIC = ("Indian tech careers and money: jobs, pay, hikes, layoffs, hiring, promotions, work culture, "
+              "take-home pay, tax, ESOPs, and Indian tech companies and startups as places to work")
+OFF_TOPIC_PER_WEEK = 1     # ~80% of posts on the main topic (Algorithm Insights 2026)
+
+
+def off_topic_this_week(day=None):
+    from src import state
+    day = day or now().date()
+    monday = day - datetime.timedelta(days=day.weekday())
+    n = 0
+    for it in state.list_by_stage("published"):
+        ts = float(it.get("updated") or 0)
+        d = datetime.datetime.fromtimestamp(ts, IST).date() if ts else None
+        if d and monday <= d <= day and (it.get("angle") or {}).get("on_topic") is False:
+            n += 1
+    return n
+
+
+def topic_quota(ranked, day=None):
+    """Keep ~80% on the main topic: once this week's off-topic allowance is used, #1 must be on topic."""
+    if not ranked or ranked[0].get("on_topic") is not False:
+        return ranked
+    try:
+        if off_topic_this_week(day) < OFF_TOPIC_PER_WEEK:
+            return ranked
+    except Exception as ex:
+        print(f"  topic quota check skipped: {ex}")
+        return ranked
+    idx = next((i for i, a in enumerate(ranked) if a.get("on_topic") is not False), None)
+    if idx is None:
+        return ranked
+    pick, _ = fit(ranked.pop(idx), day)
+    pick["rotation"] = (pick.get("rotation") or "") + " · main topic"
+    return [pick] + ranked
 
 
 def india_posts_this_week(day=None):

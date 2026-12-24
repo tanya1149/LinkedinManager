@@ -72,6 +72,56 @@ def build_first_comment(deck, research=None):
     return (bonus + "Sources:\n" + "\n".join(srcs[:2]))
 
 
+def _weak(deck, unchecked):
+    p = deck.get("panel") or {}
+    return bool(unchecked) or bool(p and not p.get("passed"))
+
+
+def _gate(deck, angle, unchecked):
+    """24 Dec RCA: the panel only warned, and weak drafts went out. Now a weak draft is rewritten
+    from the next-best story once, and the stronger of the two goes ahead."""
+    alts = angle.get("_alternates") or []
+    if not _weak(deck, unchecked) or not alts or angle.get("playbook") == "data-race":
+        return deck, angle, unchecked
+    from src import schedule
+    from src.guard import autofix
+    score = lambda d, u: (d.get("panel") or {}).get("score", 0) - (15 if u else 0)
+    best = (deck, angle, unchecked)
+    try:
+        a2, _ = schedule.fit(dict(alts[0]))
+        a2["research"] = research.research(a2)
+        w2 = write_post(a2)
+        if w2.get("status") != "clarify":
+            d2 = autofix(w2.get("post", w2))
+            validate(d2)
+            u2 = research.audit_numbers(d2, a2["research"])
+            s1, s2 = score(deck, unchecked), score(d2, u2)
+            print(f"  gate: first story {s1}, next story {s2}")
+            if s2 > s1:
+                d2.setdefault("_quality_notes", []).append(f"switched to the next story (panel {s1} -> {s2})")
+                best = (d2, a2, u2)
+    except Exception as ex:
+        print(f"  WARN gate: next story failed, keeping the first draft: {ex}")
+    return best
+
+
+def _drop_unverified(deck, nums):
+    """Remove the lines that carry numbers the fact sheet can't back (keeps at least 2 caption lines)."""
+    import re
+    pat = re.compile(r"(?<![\d.,])(" + "|".join(re.escape(str(n)) for n in nums) + r")(?![\d])")
+    def clean(text):
+        lines = str(text).split("\n")
+        kept = [l for l in lines if not pat.search(l)]
+        return "\n".join(kept) if len([l for l in kept if l.strip()]) >= 2 else text
+    d = dict(deck)
+    if d.get("caption"):
+        d["caption"] = clean(d["caption"])
+    if isinstance(d.get("card"), dict) and d["card"].get("text"):
+        d["card"] = dict(d["card"], text=clean(d["card"]["text"]))
+    d.setdefault("_quality_notes", []).append("removed lines with unchecked numbers: " + ", ".join(map(str, nums[:6])))
+    return d
+
+
 def run(item_id):
     try:
         item = state.load(item_id)
@@ -127,6 +177,10 @@ def run(item_id):
         deck = autofix(wrapper.get("post", wrapper))
         validate(deck)
         unchecked = research.audit_numbers(deck, angle["research"])
+        deck, angle, unchecked = _gate(deck, angle, unchecked)       # weak draft -> try the next story
+        if unchecked:
+            deck = _drop_unverified(deck, unchecked)                 # never publish an unchecked number
+            unchecked = research.audit_numbers(deck, angle["research"])
         if unchecked:
             deck.setdefault("_quality_notes", []).append(
                 "numbers not found in the verified fact sheet, please check: " + ", ".join(unchecked[:8]))

@@ -106,6 +106,8 @@ DO NOT REPEAT these recent post themes (reject overlapping core claims):
 WHAT WORKED RECENTLY (bias toward this): {learnings or "(no data yet)"}
 
 {__import__('src.hooks', fromlist=['KIT']).KIT}
+MAIN TOPIC (about 80% of posts): {__import__('src.schedule', fromlist=['MAIN_TOPIC']).MAIN_TOPIC}.
+At least 4 of the angles must be on the main topic.
 
 Return JSON with EXACTLY {n} distinct angles:
 {{"angles":[{{"headline":"the claim, max 14 words","archetype":"<one>","genre":"<one>",
@@ -119,7 +121,9 @@ Return JSON with EXACTLY {n} distinct angles:
 "anchor":"the famous name or story it opens on, or ''",
 "playbook":"teardown|lateral-take|data-story|framework|contrarian-take|one-chart|one-liner|witty-trend|video-story|poll-take|data-race",
 "format":"text|stat-card|chart|carousel|tweet-card|poll|video","source_type":"backlog|trend",
-"india_centric":true|false}}]}}
+"india_centric":true|false,"on_topic":true|false}}]}}
+on_topic = true only if the post is about the MAIN TOPIC above (a foreign or general business story is
+on topic only when Indian tech workers' jobs or money are at its centre).
 india_centric = true only if an Indian company, an Indian regulator/policy, or Indian workers or
 consumers are at the CENTRE of the story (not a foreign story with an Indian angle bolted on).
 Include at least 2 india_centric angles every time, even if they are not the week's top news."""
@@ -271,7 +275,7 @@ Return JSON: {{"picks":[{{"i":0,"why_for_you":"...","rotation":"...","priority":
     except Exception as ex:
         print(f"  panel: angle sharpening skipped ({ex})")
         ranked = panel.rank_topics(ranked[:max(n, 5)])[:n]
-    return schedule.india_quota(schedule.order_for_today(ranked))   # the plan is enforced in code, not just asked for
+    return schedule.topic_quota(schedule.india_quota(schedule.order_for_today(ranked)))   # the plan is enforced in code, not just asked for
 
 
 def decide(trends=None, recent_themes=None, last_genre=None,

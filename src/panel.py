@@ -21,8 +21,8 @@ PERSONAS = [
     ("Meera", 0.15, "40, senior manager at a bank or fintech in Mumbai. Cares about leadership, hiring, the economy and "
               "policy that hits Indian jobs. Little time: reads only if line 1 gives her something to use or argue."),
 ]
-PASS_SCORE = 40          # 0-100; calibrated 19 Dec: Wipro (155k views) scored 44, the flops 12-15
-TOPIC_FLOOR = 45         # calibrated 19 Dec: last week's hits scored 60-70, the flops 10-28
+PASS_SCORE = 50          # 0-100; calibrated 19 Dec: Wipro (155k views) scored 44, the flops 12-15
+TOPIC_FLOOR = 50         # calibrated 19 Dec: last week's hits scored 60-70, the flops 10-28
 
 _cache = {"t": 0, "anchors": ""}
 
@@ -127,9 +127,16 @@ Return {{"angles":[{{"i":0,"headline":"the hook line, max 12 words","hook_type":
 "who_feels_it":"...","shocking_truth":"...","my_read":"Tanya's deeper point in one line"}}]}}""",
         temperature=0.8, role="creative", max_tokens=3000)
     alts = []
+    import re as _re
+    nums = lambda t: set(_re.findall(r"\d+(?:[.,]\d+)?", str(t)))
     for x in (out or {}).get("angles", []):
         i = x.get("i")
         if isinstance(i, int) and 0 <= i < len(heads) and x.get("headline"):
+            src_txt = " ".join(str(heads[i].get(k, "")) for k in ("headline", "why_now", "data_hook", "shocking_truth"))
+            new_txt = " ".join(str(x.get(k, "")) for k in ("headline", "shocking_truth", "my_read"))
+            if not nums(new_txt) <= nums(src_txt):        # 23 Dec RCA: invented 'Rockstar -5%, installs +14%'
+                print(f"  panel: dropped an angle with numbers not in the story: {x.get('headline','')[:60]}")
+                continue
             alts.append(dict(heads[i], **{k: x[k] for k in ("headline", "hook_type", "who_feels_it",
                                                            "shocking_truth", "my_read") if x.get(k)},
                              _story=i, original_headline=heads[i].get("headline")))
@@ -193,9 +200,10 @@ For each reader give, 0-10: "stop" (stop scrolling on the preview), "finish" (re
 "act" (comment, repost or follow). Plus "confused": true if any line lost them, and "note": the ONE
 thing that bored or lost them (or what hooked them). Be honest and harsh, like real people.
 Also check the post as a whole: "hook" (line 1 creates tension), "people" (by line 3 it is clear which
-ordinary people feel this, not just a company), "surprise" (a true fact that makes you go 'wait, what?').
+ordinary people feel this, not just a company), "surprise" (a true fact that makes you go 'wait, what?'),
+"voice" (it reads like one specific person with a stance, not a generic AI summary or news recap).
 Return {{"readers":[{{"name":"Arjun","stop":0,"finish":0,"act":0,"confused":false,"note":"..."}}],
-"checks":{{"hook":true,"people":true,"surprise":true}},
+"checks":{{"hook":true,"people":true,"surprise":true,"voice":true}},
 "fix": "the single most important change that would make more of them stop and read"}}""")
     rs = [r for r in (out or {}).get("readers", []) if isinstance(r, dict)]
     if not rs:
@@ -205,9 +213,9 @@ Return {{"readers":[{{"name":"Arjun","stop":0,"finish":0,"act":0,"confused":fals
     score = round(_weighted(per) if _weighted(per) is not None else sum(per.values()) / len(per))
     confused = [r.get("name") for r in rs if r.get("confused")]
     checks = (out or {}).get("checks") or {}
-    missing = [k for k in ("hook", "people", "surprise") if checks.get(k) is False]
+    missing = [k for k in ("hook", "people", "surprise", "voice") if checks.get(k) is False]
     avg = lambda k: _weighted({r.get("name"): num(r, k) for r in rs}) or 0
-    return {"score": score, "passed": score >= PASS_SCORE and len(confused) <= 1 and not missing,
+    return {"score": score, "passed": score >= PASS_SCORE and len(confused) <= 1 and not missing and avg("finish") >= 4,
             "stop": round(avg("stop"), 1), "finish": round(avg("finish"), 1),
             "missing": missing,
             "confused": confused, "notes": {r.get("name"): str(r.get("note", ""))[:140] for r in rs},
@@ -235,6 +243,7 @@ Most important fix: {first['fix']}
 Missing: {', '.join(first.get('missing') or []) or 'nothing'}
 
 {__import__('src.hooks', fromlist=['KIT']).KIT}
+{__import__('src.hooks', fromlist=['VOICE']).VOICE}
 
 DRAFT (JSON): {json.dumps(body, ensure_ascii=False)}
 
@@ -266,6 +275,7 @@ What they said: {json.dumps(first['notes'], ensure_ascii=False)}
 Missing: {', '.join(first.get('missing') or []) or 'nothing'}. Most important fix: {first['fix']}
 
 {__import__('src.hooks', fromlist=['KIT']).KIT}
+{__import__('src.hooks', fromlist=['VOICE']).VOICE}
 
 OPENING (first 3 lines): {head}
 {('CARD TOP LINE: ' + str(card.get('headline') or '')) if card else ''}

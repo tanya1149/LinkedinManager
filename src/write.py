@@ -252,7 +252,7 @@ card line 1 = the sharpest TRUE takeaway, max 12 words.
 - Lines 2-3: the 1-2 facts that prove it. Last line: why it matters.
 
 Return JSON in the 'post' object: {{"format":"tweet-card","mode":"A or B",
-"caption":"1-3 short lines, max 300 characters",
+"caption":"700-900 characters in Tanya's voice: the story behind the card, her stance, one question",
 "card":{{"topic":"what this is about, 2-5 plain words","text":"2-4 short lines, max 45 words, use \\n between lines"}}}}
 {FACT_RULES}
 
@@ -518,12 +518,30 @@ def tidy_caption(deck):
     return deck
 
 
+def end_on_question(deck):
+    """21 Dec RCA: a later pass put an unrelated line after the closing question. The question
+    is the last thing people read, so any non-hashtag line after it moves above it."""
+    cap = deck.get("caption")
+    if not isinstance(cap, str) or "?" not in cap:
+        return deck
+    lines = cap.split("\n")
+    qi = max(i for i, l in enumerate(lines) if "?" in l)
+    after = [l for l in lines[qi + 1:] if l.strip()]
+    stray = [l for l in after if not l.strip().startswith("#")]
+    if not stray:
+        return deck
+    tags = [l for l in after if l.strip().startswith("#")]
+    deck["caption"] = "\n".join(lines[:qi] + stray + [lines[qi]] + tags)
+    return deck
+
+
 def style_issues(deck):
     """What still breaks the house style after tidy_caption (drives the tighten pass)."""
     cap = str(deck.get("caption") or "")
     lines = [l for l in cap.split("\n") if l.strip() and not l.strip().startswith("#")]
     found = []
-    limit = 350 if deck.get("format") == "tweet-card" else 950
+    # 24 Dec: cards 700-900, text 1,000-1,400, carousels under 300 (voice rules)
+    limit = {"tweet-card": 1000, "stat-card": 1000, "carousel": 350}.get(deck.get("format"), 1500)
     if len(cap) > limit:
         found.append(f"caption is {len(cap)} characters (aim for under {limit - 50})")
     if lines and QUIZ_END.match(lines[-1]):
@@ -538,7 +556,7 @@ def _tighten(deck, angle):
     if not found:
         return deck
     fmt = deck.get("format")
-    limit = 300 if fmt == "tweet-card" else 850
+    limit = {"tweet-card": 900, "stat-card": 900, "carousel": 300}.get(fmt, 1400)
     user = f"""Rewrite this LinkedIn caption. Problems: {'; '.join(found)}.
 Rules: max {limit} characters. ONE idea. Keep line 1 (the hook) and line 2 (the context line:
 who did what, where) unless they break a rule. Plain spoken sentences, each on its own line;
@@ -701,8 +719,8 @@ CRITICAL TIME ANCHOR: The current date is {current_date}. All statistics, market
                  "the playbook and facts rules still win):\n" + learned[:1200] + "\n")
     if angle.get("reader_stakes"):
         user += f"\nReader stakes to make explicit by line 3: {angle['reader_stakes']}\n"
-    from src.hooks import KIT as _KIT
-    user += "\n" + _KIT
+    from src.hooks import KIT as _KIT, VOICE as _VOICE
+    user += "\n" + _KIT + "\n" + _VOICE
     if angle.get("who_feels_it"):
         user += f"\nWho feels it (say it by line 3): {angle['who_feels_it']}\n"
     if angle.get("shocking_truth"):
@@ -785,6 +803,7 @@ EXPECTED JSON SCHEMA:
         deck = guarded("reader panel", panel.gate, deck, angle)           # would real readers stop and read?
     deck = guarded("context", ctx.ensure, deck, brief, chat_json)          # last word: subject must be clear
     deck = guarded("house style", tidy_caption, deck)
+    deck = guarded("end on the question", end_on_question, deck)
     for issue in style_issues(deck):
         deck.setdefault("_quality_notes", []).append("Style: " + issue)
     deck = autofix(deck, fallback_caption=str(deck.get("caption") or ""))

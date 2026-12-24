@@ -50,7 +50,10 @@ def handle_set_reply(s, text, live=False, trigger_fn=trigger, reviser=revise_ang
     return _promote_and_draft(s, idx, trigger_fn)
 
 def _promote_and_draft(s, idx, trigger_fn):
-    angle = s["candidates"][idx]
+    angle = dict(s["candidates"][idx])
+    # keep the next two picks, so a draft the reader panel rejects can switch story (24 Dec)
+    angle["_alternates"] = [{k: v for k, v in c.items() if k not in ("research", "_alternates")}
+                            for j, c in enumerate(s["candidates"]) if j != idx][:2]
     item = state.create(angle)                     # normal item, stage 'proposed'
     state.set_stage(item["id"], "topic_approved")
     state.set_stage(s["id"], "rejected")           # close the set

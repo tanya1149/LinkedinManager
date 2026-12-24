@@ -161,7 +161,7 @@ def test_tidy_caption_removes_arrows_labels_and_extra_hashtags():
 
 def test_style_issues_flags_quiz_and_length():
     from src.write import style_issues
-    long_cap = "A line.\n" * 150 + "Which Indian startup will copy this first?"
+    long_cap = "A line.\n" * 250 + "Which Indian startup will copy this first?"
     found = style_issues({"format": "text", "caption": long_cap})
     assert any("quiz" in f for f in found) and any("characters" in f for f in found)
     assert style_issues({"format": "text", "caption": "Short claim.\nWhat did your distributor tell you?"}) == []
@@ -252,9 +252,9 @@ def test_saturday_is_video_day():
     import datetime
     from src import schedule
     sat = datetime.date(2026, 11, 28)
-    assert schedule.plan_for(sat)["playbooks"] == ["video-story"]
+    assert schedule.plan_for(sat)["playbooks"] == ["contrarian-take", "lateral-take"]   # 24 Dec: no voice video
     a, _ = schedule.fit({"playbook": "data-story", "format": "carousel"}, day=sat)
-    assert a["playbook"] == "video-story" and a["format"] == "video"
+    assert a["playbook"] in ("contrarian-take", "lateral-take") and a["format"] != "video"
 
 
 def test_critic_cannot_swap_in_another_storys_headline():
@@ -320,9 +320,7 @@ def test_poll_sunday_plan_and_fix():
     from src.write import PLAYBOOKS, validate
     from src.guard import autofix
     sun = datetime.date(2026, 11, 29)
-    assert schedule.plan_for(sun)["playbooks"] == ["poll-take"] and PLAYBOOKS["poll-take"]["medium"] == "poll"
-    a, _ = schedule.fit({"playbook": "teardown", "format": "carousel", "headline": "x"}, sun)
-    assert a["format"] == "poll"
+    assert PLAYBOOKS["poll-take"]["medium"] == "poll"          # polls left the plan on 24 Dec; the format still works
     d = autofix({"format": "poll", "caption": "c" * 600, "poll": {
         "question": "Q " * 90, "options": ["Yes, the same comeback for sure, no doubt", "yes, the same comeback for sure, no doubt", "No", "Not sure", "Maybe"]}})
     assert d["format"] == "poll" and len(d["poll"]["question"]) <= 140 and d["poll"]["question"].endswith("?")
@@ -375,10 +373,11 @@ def test_fit_fixes_format_when_playbook_already_matches():
     import datetime
     from src import schedule
     from src.write import resolve_playbook
-    sun = datetime.date(2026, 12, 13)
-    a, note = schedule.fit({"playbook": "poll-take", "format": "text", "headline": "x"}, sun)
-    assert a["format"] == "poll" and resolve_playbook(a) == ("poll-take", "poll")
-    a, _ = schedule.fit({"playbook": "poll-take", "format": "text", "extra_direction": "make it a text post"}, sun)
+    from src.write import PLAYBOOKS
+    thu = datetime.date(2026, 12, 17)
+    a, note = schedule.fit({"playbook": "contrarian-take", "format": "carousel", "headline": "x"}, thu)
+    assert a["format"] == PLAYBOOKS["contrarian-take"]["medium"] != "carousel"
+    a, _ = schedule.fit({"playbook": "contrarian-take", "format": "text", "extra_direction": "make it a carousel"}, thu)
     assert a["format"] == "text"                     # her own format request still wins
 
 
@@ -510,3 +509,33 @@ def test_panel_opening_only_fix(monkeypatch):
     d = panel.gate({"caption": "Wipro hired outsiders.\nRevenue fell.\nMore.\nBody line stays.", "format": "text"})
     assert d["caption"].startswith("Wipro's own managers") and d["caption"].endswith("Body line stays.")
     assert sizes == [600]
+
+
+def test_gate_switches_story_and_drops_unchecked(monkeypatch):
+    from src.jobs import job2_draft as J
+    from src import research, schedule
+    monkeypatch.setattr(schedule, "fit", lambda a, day=None: (a, ""))
+    monkeypatch.setattr(research, "research", lambda a: {"facts": [], "sources": []})
+    monkeypatch.setattr(research, "audit_numbers", lambda d, r: [])
+    monkeypatch.setattr(J, "write_post", lambda a: {"post": {"format": "text", "caption": "Wipro story\nline two\nWhat would you do?",
+                                                      "panel": {"score": 70, "passed": True}}})
+    monkeypatch.setattr(J, "validate", lambda d: True)
+    weak = {"format": "text", "caption": "x\ny\nz", "panel": {"score": 30, "passed": False}}
+    d, a, u = J._gate(weak, {"headline": "A", "_alternates": [{"headline": "B"}]}, [])
+    assert d["caption"].startswith("Wipro") and a["headline"] == "B"
+    d2 = J._drop_unverified({"caption": "Ad spend is up 40%.\nEngineers are hired.\nWho's hiring?"}, ["40"])
+    assert "40%" not in d2["caption"] and d2["caption"].endswith("Who's hiring?")
+
+
+def test_end_on_question_moves_stray_line():
+    from src.write import end_on_question
+    d = end_on_question({"caption": "Hook\nWho is hiring in your network?\nIran banned GTA VI.\n#Jobs"})
+    assert d["caption"] == "Hook\nIran banned GTA VI.\nWho is hiring in your network?\n#Jobs"
+
+
+def test_topic_quota(monkeypatch):
+    from src import schedule
+    monkeypatch.setattr(schedule, "off_topic_this_week", lambda day=None: 1)
+    monkeypatch.setattr(schedule, "fit", lambda a, day=None: (a, ""))
+    r = schedule.topic_quota([{"headline": "Apple", "on_topic": False}, {"headline": "TCS hikes", "on_topic": True}])
+    assert r[0]["headline"] == "TCS hikes"
