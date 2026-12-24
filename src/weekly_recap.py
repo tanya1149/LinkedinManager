@@ -247,7 +247,11 @@ def due(day=None):
     """Once per ISO week, on its first job1 run (normally Monday)."""
     day = day or datetime.date.today()
     w = day.isocalendar()
-    return latest().get("week") != f"{w[0]}-W{w[1]:02d}"
+    rec = latest()
+    if rec.get("week") != f"{w[0]}-W{w[1]:02d}":
+        return True
+    # this week's recap had no market data, and a token is there now: redo it (once a day at most)
+    return not rec.get("market_n") and bool(config.get("APIFY_TOKEN")) and rec.get("made") != day.isoformat()
 
 
 def run(notify=True):
