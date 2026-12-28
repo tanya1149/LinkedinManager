@@ -580,3 +580,45 @@ def test_weekly_recap_without_token_uses_own_posts(monkeypatch):
     import config
     monkeypatch.setattr(config, "get", lambda k, d=None: None if k == "APIFY_TOKEN" else d)
     assert W.market_posts() is None
+
+
+def test_publish_if_late_and_health(monkeypatch):
+    import datetime
+    from src.jobs import job2_draft as J
+    from src import schedule, state, health
+    import src.gh_trigger as G
+    calls, sent = [], []
+    monkeypatch.setattr(schedule, "slot", lambda day=None: datetime.datetime(2026, 12, 28, 12, 30, tzinfo=schedule.IST))
+    monkeypatch.setattr(schedule, "now", lambda: datetime.datetime(2026, 12, 28, 19, 22, tzinfo=schedule.IST))
+    monkeypatch.setattr(state, "load", lambda i: {"id": i, "stage": "drafted"})
+    monkeypatch.setattr(state, "set_stage", lambda i, st, **k: calls.append(("stage", st)))
+    monkeypatch.setattr(G, "trigger", lambda job, item_id="", live=False, **k: calls.append((job, item_id, live)))
+    monkeypatch.setattr(J, "tg_send", lambda m, **k: sent.append(m))
+    assert J._publish_if_late("x1") and ("job3", "x1", True) in calls
+    monkeypatch.setattr(schedule, "now", lambda: datetime.datetime(2026, 12, 28, 9, 0, tzinfo=schedule.IST))
+    assert not J._publish_if_late("x2")
+    class R:
+        def __init__(s, d): s.d = d
+        def json(s): return s.d
+    fast = {"status": "completed", "conclusion": "failure", "run_started_at": "2026-12-27T08:00:30Z", "updated_at": "2026-12-27T08:00:32Z"}
+    monkeypatch.setattr(health.requests, "get", lambda *a, **k: R({"workflow_runs": [fast, fast, fast]}))
+    assert "refusing" in health.github_problem()
+    held = dict(fast, conclusion="action_required", html_url="u")
+    monkeypatch.setattr(health.requests, "get", lambda *a, **k: R({"workflow_runs": [held, fast]}))
+    assert "approval" in health.github_problem()
+    ok = dict(fast, conclusion="success", updated_at="2026-12-27T08:02:30Z")
+    monkeypatch.setattr(health.requests, "get", lambda *a, **k: R({"workflow_runs": [ok, ok]}))
+    assert health.github_problem() is None
+
+
+def test_gate_prefers_story_with_facts(monkeypatch):
+    from src.jobs import job2_draft as J
+    from src import research, schedule
+    monkeypatch.setattr(schedule, "fit", lambda a, day=None: (a, ""))
+    monkeypatch.setattr(research, "research", lambda a: {"facts": [{"claim": "c", "sources": []}], "sources": []})
+    monkeypatch.setattr(research, "audit_numbers", lambda d, r: [])
+    monkeypatch.setattr(J, "validate", lambda d: True)
+    monkeypatch.setattr(J, "write_post", lambda a: {"post": {"format": "text", "caption": "Real story\nb\nc?", "panel": {"score": 30, "passed": False}}})
+    first = {"format": "text", "caption": "Akasa 8%\nx\ny", "panel": {"score": 40, "passed": False}}
+    d, a, u = J._gate(first, {"headline": "A", "research": {"facts": []}, "_alternates": [{"headline": "B"}]}, [])
+    assert d["caption"].startswith("Real story")       # 40 - 40 (no facts) < 30

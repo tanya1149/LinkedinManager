@@ -72,36 +72,43 @@ def build_first_comment(deck, research=None):
     return (bonus + "Sources:\n" + "\n".join(srcs[:2]))
 
 
-def _weak(deck, unchecked):
+def _weak(deck, unchecked, research_=None):
     p = deck.get("panel") or {}
-    return bool(unchecked) or bool(p and not p.get("passed"))
+    no_facts = research_ is not None and not (research_ or {}).get("facts")   # 28 Dec: Akasa '8%' had no source
+    return no_facts or bool(unchecked) or bool(p and not p.get("passed"))
 
 
 def _gate(deck, angle, unchecked):
     """24 Dec RCA: the panel only warned, and weak drafts went out. Now a weak draft is rewritten
     from the next-best story once, and the stronger of the two goes ahead."""
     alts = angle.get("_alternates") or []
-    if not _weak(deck, unchecked) or not alts or angle.get("playbook") == "data-race":
+    if not _weak(deck, unchecked, angle.get("research")) or not alts or angle.get("playbook") == "data-race":
         return deck, angle, unchecked
     from src import schedule
     from src.guard import autofix
-    score = lambda d, u: (d.get("panel") or {}).get("score", 0) - (15 if u else 0)
+    # a story with no verified facts can't win: its numbers may be invented
+    score = lambda d, u, a: ((d.get("panel") or {}).get("score", 0) - (15 if u else 0)
+                             - (40 if not (a.get("research") or {}).get("facts") else 0))
     best = (deck, angle, unchecked)
-    try:
-        a2, _ = schedule.fit(dict(alts[0]))
-        a2["research"] = research.research(a2)
-        w2 = write_post(a2)
-        if w2.get("status") != "clarify":
+    for alt in alts[:2]:                         # up to two other stories
+        try:
+            a2, _ = schedule.fit(dict(alt))
+            a2["research"] = research.research(a2)
+            w2 = write_post(a2)
+            if w2.get("status") == "clarify":
+                continue
             d2 = autofix(w2.get("post", w2))
             validate(d2)
             u2 = research.audit_numbers(d2, a2["research"])
-            s1, s2 = score(deck, unchecked), score(d2, u2)
-            print(f"  gate: first story {s1}, next story {s2}")
+            s1, s2 = score(best[0], best[2], best[1]), score(d2, u2, a2)
+            print(f"  gate: current best {s1}, other story {s2}")
             if s2 > s1:
-                d2.setdefault("_quality_notes", []).append(f"switched to the next story (panel {s1} -> {s2})")
+                d2.setdefault("_quality_notes", []).append(f"switched to another story (score {s1} -> {s2})")
                 best = (d2, a2, u2)
-    except Exception as ex:
-        print(f"  WARN gate: next story failed, keeping the first draft: {ex}")
+            if not _weak(best[0], best[2], best[1].get("research")):
+                break
+        except Exception as ex:
+            print(f"  WARN gate: other story failed: {ex}")
     return best
 
 
@@ -120,6 +127,27 @@ def _drop_unverified(deck, nums):
         d["card"] = dict(d["card"], text=clean(d["card"]["text"]))
     d.setdefault("_quality_notes", []).append("removed lines with unchecked numbers: " + ", ".join(map(str, nums[:6])))
     return d
+
+
+def _publish_if_late(item_id):
+    """28 Dec: the draft was ready at 19:22, after the slot, and nothing ticked again that evening.
+    If today's slot has already passed, publish right away instead of waiting for the next tick."""
+    try:
+        from src import schedule
+        from src.gh_trigger import trigger
+        import os
+        slot = schedule.slot()
+        it = state.load(item_id) or {}
+        if not slot or schedule.now() < slot or it.get("stage") not in ("drafted", "drafted_notified"):
+            return False
+        live = (os.environ.get("LIVE_POSTING") or "true").lower() in ("1", "true", "yes", "live")
+        state.set_stage(item_id, "approved", auto_approved=True)
+        trigger("job3", item_id=item_id, live=live)
+        tg_send("⏰ Today's slot has passed, so the draft is going live now. First comment follows in ~90s.")
+        return True
+    except Exception as ex:
+        print(f"  WARN publish-if-late failed: {ex}")
+        return False
 
 
 def run(item_id):
@@ -177,7 +205,12 @@ def run(item_id):
         deck = autofix(wrapper.get("post", wrapper))
         validate(deck)
         unchecked = research.audit_numbers(deck, angle["research"])
-        deck, angle, unchecked = _gate(deck, angle, unchecked)       # weak draft -> try the next story
+        deck, angle, unchecked = _gate(deck, angle, unchecked)
+        if not (angle.get("research") or {}).get("facts"):           # nothing verified: strip every number
+            import re as _re
+            nums = sorted(set(_re.findall(r"\d+(?:[.,]\d+)?", " ".join([str(deck.get("caption", "")),
+                          str((deck.get("card") or {}).get("text", "")) if isinstance(deck.get("card"), dict) else ""]))))
+            unchecked = list(unchecked or []) + [n for n in nums if n not in (unchecked or []) and len(n) <= 7]       # weak draft -> try the next story
         if unchecked:
             deck = _drop_unverified(deck, unchecked)                 # never publish an unchecked number
             unchecked = research.audit_numbers(deck, angle["research"])
@@ -216,6 +249,7 @@ def run(item_id):
         
         # PUSH: Send the in-memory rebuilt item to avoid crash
         send_gate2(updated_item)
+        _publish_if_late(item_id)
         return updated_item
 
     except Exception as ex:

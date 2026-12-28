@@ -120,12 +120,19 @@ def telegram_webhook(request):
         if time.time() - _LAST_TICK < 120:
             return ("tick: throttled", 200)
         _LAST_TICK = time.time()
+        out = ""
         try:
             from src.scheduler import tick
-            return (f"tick: {tick(trigger, live=_live())}", 200)
+            out = f"tick: {tick(trigger, live=_live())}"
         except Exception as ex:
             print(f"tick failed: {ex}", flush=True)
-            return (f"tick error: {ex}", 200)
+            out = f"tick error: {ex}"
+        try:                                  # alarm that works even when GitHub runs nothing
+            from src.health import check
+            out += f" | health: {check()}"
+        except Exception as ex:
+            print(f"health failed: {ex}", flush=True)
+        return (out, 200)
     # LinkedIn comment emails, forwarded by the Apps Script watcher in Tanya's inbox
     if request.args.get("comment") is not None:
         secret = config.get("COMMENT_HOOK_SECRET")
