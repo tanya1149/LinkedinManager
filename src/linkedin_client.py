@@ -2,16 +2,50 @@ import requests, urllib.parse, os, sys, datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
-# Automatically set the LinkedIn API version to the previous month (YYYYMM)
-_today = datetime.date.today()
-_last_month = _today.replace(day=1) - datetime.timedelta(days=1)
-VERSION = _last_month.strftime("%Y%m")
+# LinkedIn API version (YYYYMM). 1 Jan 2027: 'previous month' (202612) was not live yet and every
+# upload failed with 426 Upgrade Required, so no post went out. Now the newest version LinkedIn
+# accepts is found by asking it (426 = not accepted), starting from last month and going back.
+_VERSION = None
+
+
+def _months_back(n):
+    d = datetime.date.today().replace(day=1)
+    out = []
+    for _ in range(n):
+        d = d - datetime.timedelta(days=1)
+        out.append(d.strftime("%Y%m"))
+        d = d.replace(day=1)
+    return out
+
+
+def version():
+    global _VERSION
+    if _VERSION:
+        return _VERSION
+    forced = config.get("LINKEDIN_VERSION")
+    if forced:
+        _VERSION = forced
+        return _VERSION
+    tok, urn = config.get("LINKEDIN_ACCESS_TOKEN"), config.get("LINKEDIN_PERSON_URN") or ""
+    for v in _months_back(12):
+        try:
+            r = requests.get("https://api.linkedin.com/rest/posts", timeout=20,
+                             params={"q": "author", "author": urn, "count": 1},
+                             headers={"Authorization": f"Bearer {tok}", "X-Restli-Protocol-Version": "2.0.0",
+                                      "Linkedin-Version": v})
+        except Exception:
+            continue
+        if r.status_code != 426:
+            _VERSION = v
+            return v
+    _VERSION = _months_back(3)[-1]
+    return _VERSION
 
 def _headers(json_body=True):
     h = {
         "Authorization": f"Bearer {config.get('LINKEDIN_ACCESS_TOKEN')}",
         "X-Restli-Protocol-Version": "2.0.0",
-        "Linkedin-Version": VERSION,  # Exact case required by LinkedIn gateway
+        "Linkedin-Version": version(),  # exact case required by LinkedIn gateway
     }
     if json_body:
         h["Content-Type"] = "application/json"

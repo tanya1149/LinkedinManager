@@ -105,7 +105,7 @@ def fetch_api(urn):
         return None
     tok = config.get("LINKEDIN_ACCESS_TOKEN")
     kind, pid = urn.split(":")[2], urn
-    H = {"Authorization": f"Bearer {tok}", "LinkedIn-Version": config.get("LINKEDIN_VERSION") or "202611",
+    H = {"Authorization": f"Bearer {tok}", "LinkedIn-Version": __import__("src.linkedin_client", fromlist=["version"]).version(),
          "X-Restli-Protocol-Version": "2.0.0"}
     out = {}
     for qt, field in (("IMPRESSION", "impressions"), ("REACTION", "reactions"),
@@ -129,7 +129,7 @@ def fetch_api(urn):
 def fetch_reactions(urn):
     """Total reactions on one post from LinkedIn's Reactions API (allowed with w_member_social)."""
     tok = config.get("LINKEDIN_ACCESS_TOKEN")
-    H = {"Authorization": f"Bearer {tok}", "LinkedIn-Version": config.get("LINKEDIN_VERSION") or "202611",
+    H = {"Authorization": f"Bearer {tok}", "LinkedIn-Version": __import__("src.linkedin_client", fromlist=["version"]).version(),
          "X-Restli-Protocol-Version": "2.0.0"}
     base = f"https://api.linkedin.com/rest/reactions/(entity:{urllib.parse.quote(urn, safe='')})?q=entity&count=100"
     total = 0

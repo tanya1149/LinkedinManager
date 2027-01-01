@@ -6,6 +6,28 @@ from src import blobstore
 
 # NOTE: multi-image / chart upload helpers come with the publish phase; for now
 # text posts publish fully; visual posts publish caption + flag manual-attach.
+def _post_media(fmt, caption, deck, visuals, angle, item_id):
+    if fmt == "poll" and (deck.get("poll") or {}).get("options"):
+        from src.linkedin_client import post_poll
+        return post_poll(caption, deck["poll"]["question"], deck["poll"]["options"])
+    if fmt == "video" and visuals:
+        from src.linkedin_client import post_video
+        return post_video(caption, visuals[0], title=angle.get("headline", "")[:100])
+    if fmt == "text" or not visuals:
+        from src.linkedin_client import post_text
+        return post_text(caption)
+    if fmt == "carousel":
+        # LinkedIn organic carousels = a multi-page PDF "document" post.
+        from src.render import images_to_pdf
+        from src.linkedin_client import post_document
+        pdf = images_to_pdf(visuals, f"data/output/_pub_{item_id}.pdf")
+        title = ((deck.get("slides") or [{}])[0].get("title")
+                 or angle.get("headline", "Carousel"))[:100]
+        return post_document(caption, pdf, title=title)
+    from src.linkedin_client import post_images       # chart / stat-card / tweet-card -> single image
+    return post_images(caption, visuals)
+
+
 def run(item_id, dry_run=True):
     item = state.load(item_id)
     assert item, f"no item {item_id}"
@@ -40,28 +62,24 @@ def run(item_id, dry_run=True):
             raise SystemExit("LinkedIn token expired")
     except ImportError:
         pass
-    if False:
-        pass
-    elif fmt == "poll" and (deck.get("poll") or {}).get("options"):
-        from src.linkedin_client import post_poll
-        urn = post_poll(caption, deck["poll"]["question"], deck["poll"]["options"])
-    elif fmt == "video" and visuals:
-        from src.linkedin_client import post_video
-        urn = post_video(caption, visuals[0], title=angle.get("headline", "")[:100])
-    elif fmt == "text" or not visuals:
+    try:
+        urn = _post_media(fmt, caption, deck, visuals, angle, item_id)
+    except Exception as ex:
+        # 1 Jan 2027: an image upload error (LinkedIn 426) stopped the whole post. Never again:
+        # if the picture/video/PDF can't be posted, the post still goes out as text.
         from src.linkedin_client import post_text
-        urn = post_text(caption)
-    elif fmt == "carousel":
-        # LinkedIn organic carousels = a multi-page PDF "document" post.
-        from src.render import images_to_pdf
-        from src.linkedin_client import post_document
-        pdf = images_to_pdf(visuals, f"data/output/_pub_{item_id}.pdf")
-        title = ((deck.get("slides") or [{}])[0].get("title")
-                 or angle.get("headline", "Carousel"))[:100]
-        urn = post_document(caption, pdf, title=title)
-    else:  # chart / stat-card -> single image
-        from src.linkedin_client import post_images
-        urn = post_images(caption, visuals)
+        from src.notify import tg_send
+        print(f"  WARN media post failed ({ex}); posting as text so the day is not missed")
+        text = caption
+        card = (deck.get("card") or {}).get("text") if isinstance(deck.get("card"), dict) else ""
+        if card and card.split("\n")[0].strip() not in text:
+            text = card.strip() + "\n\n" + text
+        urn = post_text(text)
+        fmt = "text"
+        try:
+            tg_send(f"⚠️ The image/video upload failed ({str(ex)[:120]}), so today's post went out as text. Claude should check it.")
+        except Exception:
+            pass
         
     print(f"  published format={fmt} with {len(visuals)} slide/image(s)")
     state.set_stage(item_id, "published", post_urn=urn)          # first: a retry can never post twice
